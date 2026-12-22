@@ -94,6 +94,21 @@ class MainActivity : ComponentActivity() {
             !setup.getBoolean("finished", false) -> Page.ACCESS
             else -> Page.HOME
         })
+        if (intent?.getBooleanExtra("agentos_wake_word", false) == true &&
+            setup.getBoolean("finished", false)) {
+            main.post { ProviderHub.openAssistant(this, autoListen = true) }
+            intent.removeExtra("agentos_wake_word")
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("agentos_wake_word", false) &&
+            setup.getBoolean("finished", false)) {
+            main.post { ProviderHub.openAssistant(this, autoListen = true) }
+            intent.removeExtra("agentos_wake_word")
+        }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
