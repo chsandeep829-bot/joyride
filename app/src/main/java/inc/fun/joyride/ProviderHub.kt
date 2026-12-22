@@ -212,8 +212,32 @@ internal object ProviderHub {
         val speechHandler = android.os.Handler(android.os.Looper.getMainLooper())
         lateinit var startListening: () -> Unit
         lateinit var speech: TextToSpeech
+        var voiceSessionActive = autoListen
+        var processingVoiceTurn = false
         speech = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) speech.setLanguage(Locale.getDefault())
+            if (status == TextToSpeech.SUCCESS) {
+                speech.setLanguage(Locale.getDefault())
+                speech.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onError(utteranceId: String?) {
+                        speechHandler.post {
+                            if (voiceSessionActive) {
+                                listening = true
+                                startListening()
+                            }
+                        }
+                    }
+                    override fun onDone(utteranceId: String?) {
+                        speechHandler.post {
+                            if (voiceSessionActive) {
+                                listening = true
+                                speechStatus.text = "Listening… speak your next command."
+                                startListening()
+                            }
+                        }
+                    }
+                })
+            }
         }
         val dialog = AlertDialog.Builder(context).setTitle("AgentOS · $provider phone assistant")
             .setView(commandLayout).setNegativeButton("Close", null)
@@ -225,6 +249,26 @@ internal object ProviderHub {
             committedText = if (prefix.isEmpty()) clean else "$prefix $clean"
             input.setText(committedText)
             input.setSelection(input.text.length)
+        }
+        fun processVoiceTurn(prompt: String) {
+            if (prompt.isBlank() || !voiceSessionActive || processingVoiceTurn) return
+            listening = false
+            processingVoiceTurn = true
+            speechStatus.text = "Thinking…"
+            CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (provider == HYBRID) runHybrid(context.applicationContext, prompt)
+                        else runAgent(context.applicationContext, provider, key, prompt)
+                    }
+                }
+                processingVoiceTurn = false
+                val spoken = result.getOrElse { "I couldn't complete that: \${it.message ?: it.javaClass.simpleName}" }
+                speechStatus.text = spoken
+                if (voiceSessionActive) {
+                    speech.speak(spoken.take(3500), TextToSpeech.QUEUE_FLUSH, null, "agentos-voice-turn-\${System.currentTimeMillis()}")
+                }
+            }
         }
         startListening = {
             if (listening) {
@@ -285,10 +329,14 @@ internal object ProviderHub {
                     }
                     override fun onResults(results: android.os.Bundle?) {
                         val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (transcript != null) appendTranscript(transcript)
-                        if (listening) {
-                            speechStatus.text = "Listening… continue speaking, or tap Stop."
-                            speechHandler.postDelayed({ startListening() }, 300)
+                        if (autoListen && !transcript.isNullOrBlank()) {
+                            processVoiceTurn(transcript)
+                        } else {
+                            if (transcript != null) appendTranscript(transcript)
+                            if (listening) {
+                                speechStatus.text = "Listening… continue speaking, or tap Stop."
+                                speechHandler.postDelayed({ startListening() }, 300)
+                            }
                         }
                     }
                     override fun onPartialResults(partialResults: android.os.Bundle?) {
@@ -307,6 +355,7 @@ internal object ProviderHub {
             startListening()
         }
         dialog.setOnDismissListener {
+            voiceSessionActive = false
             listening = false
             speechHandler.removeCallbacksAndMessages(null)
             runCatching { recognizer?.cancel() }
