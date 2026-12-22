@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Base64
 import android.view.ViewGroup
 import android.widget.*
+import inc.`fun`.joyride.art.dp
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import kotlinx.coroutines.*
