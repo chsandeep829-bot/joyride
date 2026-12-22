@@ -66,9 +66,9 @@ internal object ProviderHub {
             .putString("key.$provider", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
     }
 
-    private fun readKey(context: Context, provider: String): String? {
+    private fun decryptKey(context: Context, storageName: String): String? {
         val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString("key.$provider", null) ?: return null
+            .getString(storageName, null) ?: return null
         return runCatching {
             val bytes = Base64.decode(encoded, Base64.NO_WRAP)
             require(bytes.size > 12)
@@ -76,6 +76,32 @@ internal object ProviderHub {
             cipher.init(Cipher.DECRYPT_MODE, keyStoreKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
             String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
         }.getOrNull()
+    }
+
+    private fun readKey(context: Context, provider: String): String? =
+        decryptKey(context, "key.$provider")
+
+    private fun readKeys(context: Context, provider: String): List<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val keys = (0 until 20).mapNotNull { decryptKey(context, "key.$provider.$it") }
+            .filter { it.isNotBlank() }.toMutableList()
+        readKey(context, provider)?.takeIf { it.isNotBlank() && it !in keys }?.let { keys.add(0, it) }
+        return keys.distinct()
+    }
+
+    private fun saveKeys(context: Context, provider: String, raw: String) {
+        val values = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (values.isEmpty()) return
+        val existing = readKeys(context, provider).toMutableList()
+        values.forEach { if (it !in existing) existing.add(it) }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        existing.take(20).forEachIndexed { index, value ->
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, keyStoreKey())
+            val encrypted = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            prefs.putString("key.$provider.$index", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+        }
+        prefs.apply()
     }
 
     private const val HYBRID = "Hybrid (Groq + Gemini)"
@@ -89,17 +115,17 @@ internal object ProviderHub {
         picker.adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, listOf(HYBRID, GEMINI, GROQ))
         picker.setSelection(listOf(HYBRID, GEMINI, GROQ).indexOf(selected(context)).coerceAtLeast(0))
         val geminiInput = EditText(context).apply {
-            hint = "Gemini API key"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
+            hint = "Gemini API keys (one key per line)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2; maxLines = 4; setSingleLine(false)
         }
         val groqInput = EditText(context).apply {
-            hint = "Groq API key"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
+            hint = "Groq API keys (one key per line)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2; maxLines = 4; setSingleLine(false)
         }
         val info = TextView(context).apply {
-            text = "Hybrid uses Groq first for fast UI actions and Gemini as the fallback. Both API keys are encrypted on this device with Android Keystore."
+            text = "Hybrid failover order: Gemini key 1 → Groq key 1 → Groq key 2 → Gemini key 2, then remaining keys. Paste multiple keys one per line. Keys are encrypted on this device."
             textSize = 13f
             setPadding(0, context.dp(12), 0, context.dp(8))
         }
@@ -109,8 +135,8 @@ internal object ProviderHub {
         layout.addView(groqInput, ViewGroup.LayoutParams(-1, -2))
         layout.addView(info)
         fun refreshHints() {
-            geminiInput.hint = if (readKey(context, GEMINI).isNullOrBlank()) "Paste Gemini API key" else "Gemini key saved · enter to replace"
-            groqInput.hint = if (readKey(context, GROQ).isNullOrBlank()) "Paste Groq API key" else "Groq key saved · enter to replace"
+            geminiInput.hint = "Gemini keys saved: ${readKeys(context, GEMINI).size} · add more, one per line"
+            groqInput.hint = "Groq keys saved: ${readKeys(context, GROQ).size} · add more, one per line"
         }
         refreshHints()
         AlertDialog.Builder(context).setTitle("AgentOS AI engine").setView(layout)
@@ -120,15 +146,15 @@ internal object ProviderHub {
             .create().also { dialog ->
                 dialog.setOnShowListener {
                     fun saveSelection(): String? {
-                        geminiInput.text.toString().trim().takeIf { it.isNotEmpty() }?.let { saveKey(context, GEMINI, it) }
-                        groqInput.text.toString().trim().takeIf { it.isNotEmpty() }?.let { saveKey(context, GROQ, it) }
+                        geminiInput.text.toString().takeIf { it.isNotBlank() }?.let { saveKeys(context, GEMINI, it) }
+                        groqInput.text.toString().takeIf { it.isNotBlank() }?.let { saveKeys(context, GROQ, it) }
                         val provider = picker.selectedItem?.toString() ?: HYBRID
                         val needed = when (provider) {
                             HYBRID -> listOf(GEMINI, GROQ)
                             GEMINI -> listOf(GEMINI)
                             else -> listOf(GROQ)
                         }
-                        val missing = needed.firstOrNull { readKey(context, it).isNullOrBlank() }
+                        val missing = needed.firstOrNull { readKeys(context, it).isEmpty() }
                         if (missing != null) {
                             (if (missing == GEMINI) geminiInput else groqInput).error = "Enter your $missing API key"
                             return null
@@ -154,8 +180,8 @@ internal object ProviderHub {
     fun openAssistant(context: MainActivity, initialPrompt: String? = null) = openAgent(context, selected(context), initialPrompt)
 
     private fun openAgent(context: MainActivity, provider: String, initialPrompt: String? = null) {
-        val key = readKey(context, if (provider == HYBRID) GROQ else provider)
-        val hybridMissing = provider == HYBRID && (readKey(context, GROQ).isNullOrBlank() || readKey(context, GEMINI).isNullOrBlank())
+        val key = readKeys(context, if (provider == HYBRID) GROQ else provider).firstOrNull()
+        val hybridMissing = provider == HYBRID && (readKeys(context, GROQ).isEmpty() || readKeys(context, GEMINI).isEmpty())
         if (key.isNullOrBlank() || hybridMissing) {
             showSettings(context)
             return
@@ -316,14 +342,27 @@ internal object ProviderHub {
     }
 
     private fun runHybrid(context: Context, prompt: String): String {
-        val groqKey = readKey(context, GROQ) ?: error("Groq API key is missing.")
-        val geminiKey = readKey(context, GEMINI) ?: error("Gemini API key is missing.")
-        return try {
-            runAgent(context, GROQ, groqKey, prompt)
-        } catch (first: Exception) {
-            val fallback = runAgent(context, GEMINI, geminiKey, prompt)
-            "Groq request failed; Gemini fallback was used.\n\n$fallback"
+        val gemini = readKeys(context, GEMINI)
+        val groq = readKeys(context, GROQ)
+        if (gemini.isEmpty() || groq.isEmpty()) error("Add at least one Gemini and one Groq API key in AI providers.")
+        val attempts = buildList {
+            add(GEMINI to gemini.first())
+            add(GROQ to groq.first())
+            groq.drop(1).forEach { add(GROQ to it) }
+            gemini.drop(1).forEach { add(GEMINI to it) }
         }
+        val failures = ArrayList<String>()
+        for ((provider, key) in attempts) {
+            if (stopRequested) return "Stopped by user."
+            try {
+                val answer = runAgent(context, provider, key, prompt)
+                return if (failures.isEmpty()) answer else
+                    "Recovered using $provider after ${failures.size} unavailable API key(s).\n\n$answer"
+            } catch (e: Exception) {
+                failures.add("$provider: ${e.message ?: "request failed"}")
+            }
+        }
+        error("All configured AI keys failed:\n" + failures.joinToString("\n"))
     }
 
     private data class ToolSpec(val name: String, val description: String, val schema: JSONObject)
@@ -474,8 +513,8 @@ internal object ProviderHub {
     private fun request(endpoint: String, bearer: String?, payload: JSONObject): JSONObject {
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         try {
-            connection.connectTimeout = 15000
-            connection.readTimeout = 60000
+            connection.connectTimeout = 5000
+            connection.readTimeout = 25000
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
