@@ -177,9 +177,9 @@ internal object ProviderHub {
             }
     }
 
-    fun openAssistant(context: MainActivity, initialPrompt: String? = null) = openAgent(context, selected(context), initialPrompt)
+    fun openAssistant(context: MainActivity, initialPrompt: String? = null, autoListen: Boolean = false) = openAgent(context, selected(context), initialPrompt, autoListen)
 
-    private fun openAgent(context: MainActivity, provider: String, initialPrompt: String? = null) {
+    private fun openAgent(context: MainActivity, provider: String, initialPrompt: String? = null, autoListen: Boolean = false) {
         val key = readKeys(context, if (provider == HYBRID) GROQ else provider).firstOrNull()
         val hybridMissing = provider == HYBRID && (readKeys(context, GROQ).isEmpty() || readKeys(context, GEMINI).isEmpty())
         if (key.isNullOrBlank() || hybridMissing) {
