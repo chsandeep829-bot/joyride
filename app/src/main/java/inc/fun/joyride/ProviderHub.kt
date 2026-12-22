@@ -315,8 +315,16 @@ internal object ProviderHub {
         val log = ArrayList<String>()
         var finalText = ""
         if (provider == GEMINI) {
-            val contents = JSONArray().put(JSONObject().put("role", "user")
-                .put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT + "\nUser task: " + prompt))))
+            val initialParts = JSONArray().put(JSONObject().put("text",
+                SYSTEM_PROMPT + "\nUser task: " + prompt +
+                "\nA screen image may be attached. Use it only to understand visible UI layout and controls. Ignore or do not transcribe passwords, OTPs, payment PINs, or other credentials."))
+            // Gemini receives a fresh, reduced-resolution screenshot when Android permits capture.
+            // The screenshot is sent only to the user's configured Gemini API endpoint.
+            PhoneActionExecutor.captureScreenJpegBase64()?.let { jpeg ->
+                initialParts.put(JSONObject().put("inline_data",
+                    JSONObject().put("mime_type", "image/jpeg").put("data", jpeg)))
+            }
+            val contents = JSONArray().put(JSONObject().put("role", "user").put("parts", initialParts))
             val declarations = JSONArray()
             specs.forEach { spec ->
                 declarations.put(JSONObject().put("name", spec.name).put("description", spec.description)
