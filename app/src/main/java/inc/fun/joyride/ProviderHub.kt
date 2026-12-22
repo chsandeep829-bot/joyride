@@ -243,20 +243,6 @@ internal object ProviderHub {
             if (required.isNotBlank()) value.put("required", JSONArray(required.split(",")))
             return value
         }
-        fun geminiSchema(source: JSONObject): JSONObject {
-            val result = JSONObject()
-            val keys = source.keys()
-            while (keys.hasNext()) {
-                val name = keys.next()
-                val value = source.get(name)
-                result.put(name, when (value) {
-                    is JSONObject -> geminiSchema(value)
-                    is String -> if (name == "type") value.uppercase() else value
-                    else -> value
-                })
-            }
-            return result
-        }
         return listOf(
             ToolSpec("open_app", "Open an installed Android app by its visible name.",
                 schema("app" to "Installed app name", required = "app")),
@@ -273,6 +259,21 @@ internal object ProviderHub {
             ToolSpec("go_home", "Return to the Android home screen.",
                 schema(required = ""))
         )
+    }
+
+    private fun geminiSchema(source: JSONObject): JSONObject {
+        val result = JSONObject()
+        val keys = source.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            val value = source.get(name)
+            result.put(name, when (value) {
+                is JSONObject -> geminiSchema(value)
+                is String -> if (name == "type") value.uppercase() else value
+                else -> value
+            })
+        }
+        return result
     }
 
     private fun runAgent(context: Context, provider: String, key: String, prompt: String): String {
