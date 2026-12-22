@@ -290,6 +290,16 @@ class MainActivity : ComponentActivity() {
             addTile()
             true
         }
+        options.menu.add("Start floating AgentOS").setOnMenuItemClickListener {
+            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")))
+                Toast.makeText(this, "AgentOS needs Display over other apps to show its floating command panel.", Toast.LENGTH_LONG).show()
+            } else {
+                startService(Intent(this, AgentOverlayService::class.java))
+            }
+            true
+        }
         options.menu.add("AI providers").setOnMenuItemClickListener {
             ProviderHub.showSettings(this)
             true
@@ -358,13 +368,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         widgetStart = isWidgetStart(intent)
+        consumeAgentCommand()
+    }
+
+    private fun consumeAgentCommand() {
+        val command = intent?.getStringExtra("agentos_command")?.trim().orEmpty()
+        if (command.isNotEmpty()) {
+            intent.removeExtra("agentos_command")
+            ProviderHub.openAssistant(this, command)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         visible.value = this
         refresh()
+        consumeAgentCommand()
         if (widgetStart) {
             widgetStart = false
             if (page == Page.HOME && !live && !pendingStart) {
