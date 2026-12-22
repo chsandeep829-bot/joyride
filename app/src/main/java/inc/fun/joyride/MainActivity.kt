@@ -319,6 +319,10 @@ class MainActivity : ComponentActivity() {
             ProviderHub.showSettings(this)
             true
         }
+        options.menu.add("Wake phrase assistant").setOnMenuItemClickListener {
+            configureWakePhrase()
+            true
+        }
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             options.menu.add(R.string.replay_setup).setOnMenuItemClickListener {
                 unwrapped = false
@@ -329,6 +333,60 @@ class MainActivity : ComponentActivity() {
         options.setOnDismissListener { popup = null }
         popup = options
         options.show()
+    }
+
+
+    private fun configureWakePhrase() {
+        val prefs = getSharedPreferences("agentos.wake", MODE_PRIVATE)
+        val phrase = EditText(this).apply {
+            setSingleLine(true)
+            hint = "Example: Hey Sandeep"
+            setText(prefs.getString("phrase", "Hey Sandeep"))
+            setSelection(text.length)
+        }
+        val listening = CheckBox(this).apply {
+            text = "Background wake listening"
+            isChecked = prefs.getBoolean("enabled", false)
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), 0)
+            addView(phrase, ViewGroup.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(listening)
+            addView(TextView(this@MainActivity).apply {
+                text = "When enabled, AgentOS keeps the microphone active in a foreground service and listens for this phrase. Android shows a persistent notification and microphone indicator. Battery use and speech recognition availability depend on your device."
+                textSize = 13f
+                setPadding(0, dp(4), 0, dp(8))
+            })
+        }
+        AlertDialog.Builder(this).setTitle("AgentOS wake phrase").setView(content)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Stop listening") { _, _ ->
+                prefs.edit().putBoolean("enabled", false).apply()
+                stopService(Intent(this, WakeWordService::class.java))
+                Toast.makeText(this, "Wake listening stopped", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("Save", null).create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val value = phrase.text.toString().trim()
+                        if (value.length < 3) { phrase.error = "Enter a wake phrase (at least 3 characters)"; return@setOnClickListener }
+                        prefs.edit().putString("phrase", value).putBoolean("enabled", listening.isChecked).apply()
+                        if (listening.isChecked) {
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), WAKE_MIC)
+                                Toast.makeText(this, "Grant microphone access, then enable wake listening again.", Toast.LENGTH_LONG).show()
+                            } else {
+                                runCatching { startForegroundService(Intent(this, WakeWordService::class.java)) }
+                                    .onFailure { Toast.makeText(this, "Could not start wake listening: ${it.message}", Toast.LENGTH_LONG).show() }
+                            }
+                        } else stopService(Intent(this, WakeWordService::class.java))
+                        dialog.dismiss()
+                    }
+                }
+                dialog.show()
+            }
     }
 
     private fun startVoice() {
@@ -399,6 +457,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeAgentCommand() {
+        if (intent?.getBooleanExtra("agentos_wake_word", false) == true) {
+            intent.removeExtra("agentos_wake_word")
+            ProviderHub.openAssistant(this, autoListen = true)
+            return
+        }
         val command = intent?.getStringExtra("agentos_command")?.trim().orEmpty()
         if (command.isNotEmpty()) {
             intent.removeExtra("agentos_command")
@@ -441,6 +504,7 @@ class MainActivity : ComponentActivity() {
 
         private const val MICROPHONE = 1
         private const val SCREEN = 2
+        private const val WAKE_MIC = 3
         private val visible = MutableStateFlow<MainActivity?>(null)
         private var message = ""
 
