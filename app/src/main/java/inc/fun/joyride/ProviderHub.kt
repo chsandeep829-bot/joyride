@@ -172,9 +172,19 @@ internal object ProviderHub {
             setPadding(context.dp(20), context.dp(8), context.dp(20), 0)
             addView(input, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        val speak = Button(context).apply { text = "Speak command" }
+        val speak = Button(context).apply { text = "Start voice typing" }
         commandLayout.addView(speak, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val speechStatus = TextView(context).apply {
+            text = "Voice typing supports your device language. Tap Start, speak naturally, and tap Stop when finished."
+            textSize = 12f
+            setPadding(0, context.dp(6), 0, context.dp(4))
+        }
+        commandLayout.addView(speechStatus)
         var recognizer: SpeechRecognizer? = null
+        var listening = false
+        var committedText = input.text.toString()
+        val speechHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        lateinit var startListening: () -> Unit
         lateinit var speech: TextToSpeech
         speech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) speech.setLanguage(Locale.getDefault())
@@ -182,42 +192,100 @@ internal object ProviderHub {
         val dialog = AlertDialog.Builder(context).setTitle("AgentOS · $provider phone assistant")
             .setView(commandLayout).setNegativeButton("Close", null)
             .setPositiveButton("Run on phone", null).create()
+        fun appendTranscript(value: String) {
+            val clean = value.trim()
+            if (clean.isEmpty()) return
+            val prefix = committedText.trimEnd()
+            committedText = if (prefix.isEmpty()) clean else "$prefix $clean"
+            input.setText(committedText)
+            input.setSelection(input.text.length)
+        }
+        startListening = {
+            if (!listening) return
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.getDefault().toLanguageTag())
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            runCatching { recognizer?.startListening(request) }.onFailure {
+                listening = false
+                speak.text = "Start voice typing"
+                speechStatus.text = "Could not start voice typing. Check your microphone and speech service."
+            }
+        }
         speak.setOnClickListener {
+            if (listening) {
+                listening = false
+                speechHandler.removeCallbacksAndMessages(null)
+                runCatching { recognizer?.stopListening() }
+                speak.text = "Start voice typing"
+                speechStatus.text = "Voice typing stopped. You can edit the transcript before running."
+                return@setOnClickListener
+            }
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 (context as? MainActivity)?.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 73)
-                Toast.makeText(context, "Allow microphone access, then tap Speak command again.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Allow microphone access in Android's permission prompt, then tap Start voice typing.", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                Toast.makeText(context, "Speech recognition is not available on this device.", Toast.LENGTH_LONG).show()
+                speechStatus.text = "No speech recognition service is available. Install or enable your device speech service."
                 return@setOnClickListener
             }
+            committedText = input.text.toString()
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createSpeechRecognizer(context).also { engine ->
                 engine.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: android.os.Bundle?) { speak.text = "Listening…" }
+                    override fun onReadyForSpeech(params: android.os.Bundle?) {
+                        speak.text = "Stop voice typing"
+                        speechStatus.text = "Listening… speak your full command."
+                    }
                     override fun onBeginningOfSpeech() {}
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() { speak.text = "Processing speech…" }
+                    override fun onEndOfSpeech() { speechStatus.text = "Processing…"; }
                     override fun onError(error: Int) {
-                        speak.text = "Speak command"
-                        Toast.makeText(context, "Speech recognition failed ($error). Try again.", Toast.LENGTH_SHORT).show()
+                        if (!listening) return
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            speechStatus.text = "Didn't catch that. Listening again…"
+                            speechHandler.postDelayed({ startListening() }, 450)
+                        } else {
+                            listening = false
+                            speak.text = "Start voice typing"
+                            speechStatus.text = "Voice service error ($error). Check internet, microphone permission, and speech-service settings."
+                        }
                     }
                     override fun onResults(results: android.os.Bundle?) {
-                        speak.text = "Speak command"
-                        results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let(input::setText)
+                        val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if (transcript != null) appendTranscript(transcript)
+                        if (listening) {
+                            speechStatus.text = "Listening… continue speaking, or tap Stop."
+                            speechHandler.postDelayed({ startListening() }, 300)
+                        }
                     }
-                    override fun onPartialResults(partialResults: android.os.Bundle?) {}
+                    override fun onPartialResults(partialResults: android.os.Bundle?) {
+                        val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if (!partial.isNullOrBlank()) {
+                            val prefix = committedText.trimEnd()
+                            input.setText(if (prefix.isEmpty()) partial else "$prefix $partial")
+                            input.setSelection(input.text.length)
+                        }
+                    }
                     override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
                 })
             }
-            speak.text = "Starting microphone…"
-            recognizer?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
+            listening = true
+            speak.text = "Starting…"
+            startListening()
         }
-        dialog.setOnDismissListener { recognizer?.destroy() }
+        dialog.setOnDismissListener {
+            listening = false
+            speechHandler.removeCallbacksAndMessages(null)
+            runCatching { recognizer?.cancel() }
+            recognizer?.destroy()
+            speech.shutdown()
+        }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val prompt = input.text.toString().trim()
