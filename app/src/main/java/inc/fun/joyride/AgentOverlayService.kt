@@ -60,7 +60,7 @@ class AgentOverlayService : Service() {
             (resources.displayMetrics.widthPixels * 0.88f).toInt().coerceAtMost(420),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            0,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 100 }
         heading.setOnTouchListener { _, event ->
