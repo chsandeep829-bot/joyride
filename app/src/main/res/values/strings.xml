@@ -3,6 +3,9 @@
     <string name="skydive_access_title">Nexora Controls are not enabled</string>
     <string name="skydive_access_detail">Enable Nexora Controls in Android Accessibility settings to let Nexora perform phone actions.</string>
     <string name="controls_name">Nexora Controls</string>
+    <string name="switch_account">AI providers</string>
+    <string name="skydive_access_title">Nexora phone controls</string>
+    <string name="skydive_access_detail">Choose Gemini or Groq in AI provider settings to run phone commands.</string>
     <string name="controls_wait">Connecting to Nexora Controls…</string>
     <string name="controls_timeout">Nexora Controls didn’t connect. Tap Start to try again.</string>
     <string name="controls_hint">Tap %1$s.\nBlocked? Return to Joyride.</string>
