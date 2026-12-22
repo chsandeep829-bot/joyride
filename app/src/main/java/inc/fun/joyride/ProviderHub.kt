@@ -359,14 +359,19 @@ internal object ProviderHub {
             gemini.drop(1).forEach { add(GEMINI to it) }
         }
         val failures = ArrayList<String>()
+        val blockedProviders = HashSet<String>()
         for ((provider, key) in attempts) {
             if (stopRequested) return "Stopped by user."
+            if (provider in blockedProviders) continue
             try {
                 val answer = runAgent(context, provider, key, prompt)
                 return if (failures.isEmpty()) answer else
                     "Recovered using $provider after ${failures.size} unavailable API key(s).\n\n$answer"
             } catch (e: Exception) {
-                failures.add("$provider: ${e.message ?: "request failed"}")
+                val reason = e.message ?: "request failed"
+                failures.add("$provider: $reason")
+                if (reason.contains("HTTP 429") || reason.contains("HTTP 503") ||
+                    reason.contains("HTTP 502") || reason.contains("HTTP 504")) blockedProviders.add(provider)
             }
         }
         error("All configured AI keys failed:\n" + failures.joinToString("\n"))
@@ -433,19 +438,14 @@ internal object ProviderHub {
             val initialParts = JSONArray().put(JSONObject().put("text",
                 SYSTEM_PROMPT + "\nUser task: " + prompt +
                 "\nA screen image may be attached. Use it only to understand visible UI layout and controls. Ignore or do not transcribe passwords, OTPs, payment PINs, or other credentials."))
-            // Gemini receives a fresh, reduced-resolution screenshot when Android permits capture.
-            // The screenshot is sent only to the user's configured Gemini API endpoint.
-            PhoneActionExecutor.captureScreenJpegBase64()?.let { jpeg ->
-                initialParts.put(JSONObject().put("inline_data",
-                    JSONObject().put("mime_type", "image/jpeg").put("data", jpeg)))
-            }
+            // Skip unconditional screenshot capture to reduce startup latency; use screen tools on demand.
             val contents = JSONArray().put(JSONObject().put("role", "user").put("parts", initialParts))
             val declarations = JSONArray()
             specs.forEach { spec ->
                 declarations.put(JSONObject().put("name", spec.name).put("description", spec.description)
                     .put("parameters", geminiSchema(spec.schema)))
             }
-            repeat(25) {
+            repeat(12) {
                 if (stopRequested) return "Stopped by user."
                 val payload = JSONObject().put("contents", contents)
                     .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations)))
@@ -520,8 +520,8 @@ internal object ProviderHub {
     private fun request(endpoint: String, bearer: String?, payload: JSONObject): JSONObject {
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         try {
-            connection.connectTimeout = 5000
-            connection.readTimeout = 25000
+            connection.connectTimeout = 3000
+            connection.readTimeout = 12000
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
