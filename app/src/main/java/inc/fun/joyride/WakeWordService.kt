@@ -117,20 +117,28 @@ class WakeWordService : Service() {
         triggered = true
         listening = false
         runCatching { recognizer?.cancel() }
-        val launch = {
-            val open = Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra("agentos_wake_word", true)
-            runCatching { startActivity(open) }
-            stopSelf()
-        }
-        val engine = tts
-        if (engine == null) {
-            main.postDelayed({ launch() }, 300)
-        } else {
-            engine.speak("Yes, I'm listening.", TextToSpeech.QUEUE_FLUSH, null, "agentos-wake")
-            main.postDelayed({ launch() }, 1000)
-        }
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+
+        // A wake phrase must never bring the app to the foreground or start another
+        // microphone session automatically. Notify silently and wait for an explicit tap.
+        val open = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pending = android.app.PendingIntent.getActivity(
+            this, 8292, open,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= 23) android.app.PendingIntent.FLAG_IMMUTABLE else 0
+        )
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("AgentOS heard your wake phrase")
+            .setContentText("Tap to open AgentOS when you're ready.")
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(WAKE_DETECTED_NOTIFICATION_ID, notification)
+        stopSelf()
     }
 
     private fun createChannel() {
