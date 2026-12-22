@@ -19,23 +19,21 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * Gemini and Groq API-key support. Keys are encrypted with an Android Keystore AES key.
- * These providers currently power text chat; the existing ChatGPT screen/voice-control
- * session remains the only provider wired to the Skydive real-time voice transport.
- */
+/** Gemini/Groq agent providers sharing one allow-listed Android action executor. */
 internal object ProviderHub {
     private const val PREFS = "nexora.providers"
     private const val ALIAS = "nexora.provider.keys"
-    private const val CHATGPT = "ChatGPT"
     private const val GEMINI = "Gemini"
     private const val GROQ = "Groq"
-    private val choices = listOf(CHATGPT, GEMINI, GROQ)
+    private val choices = listOf(GEMINI, GROQ)
+    private const val GEMINI_MODEL = "gemini-3.8-flash"
+    private const val GROQ_MODEL = "qwen/qwen3.8-27b"
+    private const val SYSTEM_PROMPT = "You are Nexora, an Android phone assistant. Carry out the user's requested phone task using only the declared phone tools. Do not claim an action succeeded unless its tool result confirms it. Read the visible screen when needed. Never tap a payment, send, delete, purchase, submit, or confirmation control without asking the user for explicit confirmation first. Do not access passwords or credentials. If a tool says CONFIRMATION_REQUIRED, ask the user to confirm in plain language and wait for a new user instruction."
 
     fun selected(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("selected", CHATGPT) ?: CHATGPT
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("selected", GEMINI) ?: GEMINI
 
-    fun isExternal(context: Context) = selected(context) != CHATGPT
+    fun isExternal(context: Context) = true
 
     private fun keyStoreKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -84,7 +82,7 @@ internal object ProviderHub {
             setSingleLine(true)
         }
         val info = TextView(context).apply {
-            text = "Gemini and Groq keys are encrypted on this device. ChatGPT continues to use the existing sign-in."
+            text = "Choose Gemini or Groq. API keys are encrypted on this device. The selected provider runs Nexora's phone actions."
             textSize = 13f
             setPadding(0, context.dp(12), 0, context.dp(8))
         }
@@ -93,8 +91,7 @@ internal object ProviderHub {
         layout.addView(keyInput, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout.addView(info)
         fun updateKeyField() {
-            val provider = picker.selectedItem?.toString() ?: CHATGPT
-            keyInput.visibility = if (provider == CHATGPT) android.view.View.GONE else android.view.View.VISIBLE
+            val provider = picker.selectedItem?.toString() ?: GEMINI
             keyInput.setText("")
             keyInput.hint = if (readKey(context, provider).isNullOrBlank()) "Paste $provider API key" else "$provider API key saved — enter new key to replace"
         }
@@ -103,76 +100,72 @@ internal object ProviderHub {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) = updateKeyField()
         }
         updateKeyField()
-        AlertDialog.Builder(context).setTitle("Nexora AI providers").setView(layout)
+        AlertDialog.Builder(context).setTitle("Nexora AI engine").setView(layout)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Save provider", null)
-            .setPositiveButton("Open chat", null)
+            .setPositiveButton("Run command", null)
             .create().also { dialog ->
                 dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                    fun saveSelection(): String? {
                         val provider = picker.selectedItem.toString()
                         val value = keyInput.text.toString().trim()
-                        if (provider != CHATGPT && value.isNotEmpty()) saveKey(context, provider, value)
-                        if (provider != CHATGPT && readKey(context, provider).isNullOrBlank()) {
+                        if (value.isNotEmpty()) saveKey(context, provider, value)
+                        if (readKey(context, provider).isNullOrBlank()) {
                             keyInput.error = "Enter your $provider API key"
-                            return@setOnClickListener
+                            return null
                         }
                         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("selected", provider).apply()
+                        return provider
+                    }
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                        val provider = saveSelection() ?: return@setOnClickListener
                         Toast.makeText(context, "$provider selected", Toast.LENGTH_SHORT).show()
                         dialog.dismiss()
                     }
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val provider = picker.selectedItem.toString()
-                        val value = keyInput.text.toString().trim()
-                        if (provider != CHATGPT && value.isNotEmpty()) saveKey(context, provider, value)
-                        if (provider != CHATGPT && readKey(context, provider).isNullOrBlank()) {
-                            keyInput.error = "Enter your $provider API key"
-                            return@setOnClickListener
-                        }
-                        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("selected", provider).apply()
+                        val provider = saveSelection() ?: return@setOnClickListener
                         dialog.dismiss()
-                        openChat(context, provider)
+                        openAgent(context, provider)
                     }
                 }
                 dialog.show()
             }
     }
 
-    fun openAssistant(context: MainActivity) = openChat(context, selected(context))
+    fun openAssistant(context: MainActivity) = openAgent(context, selected(context))
 
-    private fun openChat(context: MainActivity, provider: String) {
-        if (provider == CHATGPT) {
-            Toast.makeText(context, "Use Start for the ChatGPT voice session.", Toast.LENGTH_LONG).show()
-            return
-        }
+    private fun openAgent(context: MainActivity, provider: String) {
         val key = readKey(context, provider)
         if (key.isNullOrBlank()) {
             showSettings(context)
             return
         }
         val input = EditText(context).apply {
-            hint = "Ask $provider something…"
+            hint = "Describe what you want Nexora to do on your phone"
             minLines = 2
             maxLines = 5
             setPadding(context.dp(18), context.dp(14), context.dp(18), context.dp(14))
         }
-        val dialog = AlertDialog.Builder(context).setTitle("Nexora · $provider")
+        val dialog = AlertDialog.Builder(context).setTitle("Nexora · $provider phone assistant")
             .setView(input).setNegativeButton("Close", null)
-            .setPositiveButton("Send", null).create()
+            .setPositiveButton("Run on phone", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val prompt = input.text.toString().trim()
-                if (prompt.isEmpty()) { input.error = "Enter a message"; return@setOnClickListener }
+                if (prompt.isEmpty()) { input.error = "Describe a phone task"; return@setOnClickListener }
                 dialog.dismiss()
-                val progress = AlertDialog.Builder(context).setTitle("$provider is thinking…")
-                    .setMessage("Contacting the provider API").setCancelable(false).create()
+                val progress = AlertDialog.Builder(context).setTitle("Nexora is working…")
+                    .setMessage("Using $provider to plan and perform permitted phone actions")
+                    .setCancelable(false).create()
                 progress.show()
                 CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
-                    val result = withContext(Dispatchers.IO) { runCatching { complete(provider, key, prompt) } }
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching { runAgent(context.applicationContext, provider, key, prompt) }
+                    }
                     progress.dismiss()
-                    AlertDialog.Builder(context).setTitle("$provider response")
-                        .setMessage(result.getOrElse { "Request failed: ${it.message ?: it.javaClass.simpleName}" })
-                        .setPositiveButton("Ask again") { _, _ -> openChat(context, provider) }
+                    AlertDialog.Builder(context).setTitle("Nexora result")
+                        .setMessage(result.getOrElse { "Task failed: ${it.message ?: it.javaClass.simpleName}" })
+                        .setPositiveButton("New command") { _, _ -> openAgent(context, provider) }
                         .setNegativeButton("Close", null).show()
                 }
             }
@@ -180,38 +173,128 @@ internal object ProviderHub {
         dialog.show()
     }
 
-    private fun complete(provider: String, key: String, prompt: String): String {
-        val connection: HttpURLConnection
-        val payload: JSONObject
+    private data class ToolSpec(val name: String, val description: String, val schema: JSONObject)
+
+    private fun toolSpecs(): List<ToolSpec> {
+        fun schema(vararg fields: Pair<String, String>, required: String) = JSONObject()
+            .put("type", "object")
+            .put("properties", JSONObject().also { props ->
+                fields.forEach { (name, description) ->
+                    props.put(name, JSONObject().put("type", "string").put("description", description))
+                }
+            })
+            .put("required", JSONArray(required.split(",")))
+        return listOf(
+            ToolSpec("open_app", "Open an installed Android app by its visible name.",
+                schema("app" to "Installed app name", required = "app")),
+            ToolSpec("read_screen", "Read non-sensitive visible text from the currently focused app screen.",
+                schema(required = "")),
+            ToolSpec("tap_text", "Tap a visible control by its text. Never use this for payment, send, delete, purchase, submit or confirm controls without asking the user first.",
+                schema("text" to "Exact or partial visible text to tap", required = "text")),
+            ToolSpec("type_text", "Type ordinary text into the currently focused non-password input field.",
+                schema("text" to "Text to type", required = "text")),
+            ToolSpec("scroll", "Scroll the current screen up or down.",
+                schema("direction" to "up or down", required = "direction")),
+            ToolSpec("press_back", "Navigate one step back.",
+                schema(required = "")),
+            ToolSpec("go_home", "Return to the Android home screen.",
+                schema(required = ""))
+        )
+    }
+
+    private fun runAgent(context: Context, provider: String, key: String, prompt: String): String {
+        val specs = toolSpecs()
+        val log = ArrayList<String>()
+        var finalText = ""
         if (provider == GEMINI) {
-            connection = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${android.net.Uri.encode(key)}").openConnection() as HttpURLConnection
-            payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user")
-                .put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+            val contents = JSONArray().put(JSONObject().put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT + "\nUser task: " + prompt))))
+            val declarations = JSONArray()
+            specs.forEach { spec ->
+                declarations.put(JSONObject().put("name", spec.name).put("description", spec.description)
+                    .put("parameters", spec.schema))
+            }
+            repeat(8) {
+                val payload = JSONObject().put("contents", contents)
+                    .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations)))
+                val response = request("https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent?key=${android.net.Uri.encode(key)}",
+                    null, payload)
+                val candidate = response.getJSONArray("candidates").getJSONObject(0)
+                val modelContent = candidate.getJSONObject("content")
+                val parts = modelContent.getJSONArray("parts")
+                contents.put(modelContent)
+                val responses = JSONArray()
+                var called = false
+                for (i in 0 until parts.length()) {
+                    val part = parts.getJSONObject(i)
+                    if (part.has("text")) finalText += part.getString("text")
+                    val call = part.optJSONObject("functionCall") ?: continue
+                    called = true
+                    val name = call.optString("name")
+                    val args = call.optJSONObject("args") ?: JSONObject()
+                    val result = PhoneActionExecutor.execute(context, name, args)
+                    log.add("$name: $result")
+                    responses.put(JSONObject().put("functionResponse",
+                        JSONObject().put("name", name).put("response", JSONObject().put("result", result))))
+                }
+                if (!called) return (finalText.trim() + if (log.isEmpty()) "" else "\n\nActions:\n" + log.joinToString("\n")).trim()
+                contents.put(JSONObject().put("role", "user").put("parts", responses))
+                finalText = ""
+            }
         } else {
-            connection = URL("https://api.groq.com/openai/v1/chat/completions").openConnection() as HttpURLConnection
-            payload = JSONObject().put("model", "qwen/qwen3.8-27b")
-                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+            val messages = JSONArray()
+                .put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
+                .put(JSONObject().put("role", "user").put("content", prompt))
+            val tools = JSONArray()
+            specs.forEach { spec ->
+                tools.put(JSONObject().put("type", "function").put("function",
+                    JSONObject().put("name", spec.name).put("description", spec.description)
+                        .put("parameters", spec.schema)))
+            }
+            repeat(8) {
+                val payload = JSONObject().put("model", GROQ_MODEL).put("messages", messages)
+                    .put("tools", tools).put("tool_choice", "auto")
+                val response = request("https://api.groq.com/openai/v1/chat/completions", key, payload)
+                val message = response.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                messages.put(message)
+                val calls = message.optJSONArray("tool_calls")
+                if (calls == null || calls.length() == 0) {
+                    finalText = message.optString("content")
+                    return (finalText.trim() + if (log.isEmpty()) "" else "\n\nActions:\n" + log.joinToString("\n")).trim()
+                }
+                for (i in 0 until calls.length()) {
+                    val call = calls.getJSONObject(i)
+                    val fn = call.getJSONObject("function")
+                    val name = fn.getString("name")
+                    val args = runCatching { JSONObject(fn.optString("arguments", "{}")) }.getOrDefault(JSONObject())
+                    val result = PhoneActionExecutor.execute(context, name, args)
+                    log.add("$name: $result")
+                    messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", result))
+                }
+            }
         }
-        connection.connectTimeout = 15000
-        connection.readTimeout = 45000
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "application/json")
-        if (provider == GROQ) connection.setRequestProperty("Authorization", "Bearer $key")
+        return (finalText.trim() + if (log.isEmpty()) "The provider reached the action limit before completing the task." else
+            "\n\nActions:\n" + log.joinToString("\n") + "\nAction limit reached.").trim()
+    }
+
+    private fun request(endpoint: String, bearer: String?, payload: JSONObject): JSONObject {
+        val connection = URL(endpoint).openConnection() as HttpURLConnection
         try {
+            connection.connectTimeout = 15000
+            connection.readTimeout = 60000
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw IllegalStateException("HTTP $status: " + runCatching {
-                JSONObject(raw).optJSONObject("error")?.optString("message")
-            }.getOrNull().orEmpty().ifBlank { "Provider rejected the request" })
-            val json = JSONObject(raw)
-            return if (provider == GEMINI) json.getJSONArray("candidates").getJSONObject(0)
-                .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-            else json.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
-        } finally {
-            connection.disconnect()
-        }
+            if (status !in 200..299) {
+                val message = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message") }.getOrNull()
+                throw IllegalStateException("Provider HTTP $status: ${message.orEmpty().ifBlank { "request rejected" }}")
+            }
+            return JSONObject(raw)
+        } finally { connection.disconnect() }
     }
 }
