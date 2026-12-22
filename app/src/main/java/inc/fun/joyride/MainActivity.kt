@@ -422,6 +422,10 @@ class MainActivity : ComponentActivity() {
             addTile()
             true
         }
+        options.menu.add("AI providers").setOnMenuItemClickListener {
+            ProviderHub.showSettings(this)
+            true
+        }
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             options.menu.add(R.string.replay_setup).setOnMenuItemClickListener {
                 unwrapped = false
@@ -451,6 +455,7 @@ class MainActivity : ComponentActivity() {
         if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
         offerWidget = false
         message = ""
+        if (ProviderHub.isExternal(this)) return ProviderHub.openAssistant(this)
         if (!login.signedIn) return show(Page.SIGN_IN)
         pendingStart = true
         controlsWait.begin(SystemClock.uptimeMillis())
