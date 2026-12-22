@@ -42,7 +42,8 @@ internal object PhoneActionExecutor {
                     override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                         var buffer: HardwareBuffer? = result.hardwareBuffer
                         try {
-                            val bitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: return
+                            val hardwareBuffer = buffer ?: return
+                            val bitmap = Bitmap.wrapHardwareBuffer(hardwareBuffer, result.colorSpace) ?: return
                             val maxWidth = 720
                             val scaled = if (bitmap.width > maxWidth) {
                                 Bitmap.createScaledBitmap(bitmap, maxWidth,
