@@ -23,13 +23,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    val releaseStore = providers.environmentVariable("SKYDROID_STORE").orNull
-    if (releaseStore != null) {
-        signingConfigs.create("prototype") {
+    val releaseStore = providers.environmentVariable("AGENTOS_STORE_FILE").orNull
+    val releaseStorePassword = providers.environmentVariable("AGENTOS_STORE_PASSWORD").orNull
+    val releaseKeyPassword = providers.environmentVariable("AGENTOS_KEY_PASSWORD").orNull
+    if (releaseStore != null && releaseStorePassword != null && releaseKeyPassword != null) {
+        signingConfigs.create("agentosRelease") {
             storeFile = file(releaseStore)
-            storePassword = providers.environmentVariable("SKYDROID_PASSWORD").get()
-            keyAlias = "agentos"
-            keyPassword = storePassword
+            storePassword = releaseStorePassword
+            keyAlias = "agentos-release"
+            keyPassword = releaseKeyPassword
         }
     }
     buildTypes {
@@ -37,7 +39,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (releaseStore != null) signingConfig = signingConfigs.getByName("prototype")
+            if (releaseStore != null && releaseStorePassword != null && releaseKeyPassword != null) signingConfig = signingConfigs.getByName("agentosRelease")
         }
         debug { applicationIdSuffix = ".debug" }
     }
