@@ -184,12 +184,12 @@ internal object ProviderHub {
         val connection: HttpURLConnection
         val payload: JSONObject
         if (provider == GEMINI) {
-            connection = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${android.net.Uri.encode(key)}").openConnection() as HttpURLConnection
+            connection = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${android.net.Uri.encode(key)}").openConnection() as HttpURLConnection
             payload = JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user")
                 .put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
         } else {
             connection = URL("https://api.groq.com/openai/v1/chat/completions").openConnection() as HttpURLConnection
-            payload = JSONObject().put("model", "llama-3.3-70b-versatile")
+            payload = JSONObject().put("model", "qwen/qwen3.8-27b")
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
         }
         connection.connectTimeout = 15000
