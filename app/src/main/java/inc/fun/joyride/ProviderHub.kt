@@ -38,7 +38,7 @@ internal object ProviderHub {
     private const val SYSTEM_PROMPT = "You are AgentOS, an Android phone assistant. Carry out the user's requested phone task using only the declared phone tools. Do not claim an action succeeded unless its tool result confirms it. Read the visible screen when needed. Never tap a payment, send, delete, purchase, submit, or confirmation control without asking the user for explicit confirmation first. Do not access passwords or credentials. If a tool says CONFIRMATION_REQUIRED, ask the user to confirm in plain language and wait for a new user instruction."
 
     fun selected(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("selected", GEMINI) ?: GEMINI
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("selected", HYBRID) ?: HYBRID
 
     fun isExternal(context: Context) = true
 
@@ -75,38 +75,41 @@ internal object ProviderHub {
         }.getOrNull()
     }
 
+    private const val HYBRID = "Hybrid (Groq + Gemini)"
+
     fun showSettings(context: MainActivity) {
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(context.dp(22), context.dp(12), context.dp(22), 0)
         }
         val picker = Spinner(context)
-        picker.adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, choices)
-        picker.setSelection(choices.indexOf(selected(context)).coerceAtLeast(0))
-        val keyInput = EditText(context).apply {
-            hint = "Paste API key"
+        picker.adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, listOf(HYBRID, GEMINI, GROQ))
+        picker.setSelection(listOf(HYBRID, GEMINI, GROQ).indexOf(selected(context)).coerceAtLeast(0))
+        val geminiInput = EditText(context).apply {
+            hint = "Gemini API key"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val groqInput = EditText(context).apply {
+            hint = "Groq API key"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
         }
         val info = TextView(context).apply {
-            text = "Choose Gemini or Groq. API keys are encrypted on this device. The selected provider runs AgentOS's phone actions."
+            text = "Hybrid uses Groq first for fast UI actions and Gemini as the fallback. Both API keys are encrypted on this device with Android Keystore."
             textSize = 13f
             setPadding(0, context.dp(12), 0, context.dp(8))
         }
-        layout.addView(TextView(context).apply { text = "AI provider"; textSize = 14f })
-        layout.addView(picker, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        layout.addView(keyInput, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        layout.addView(TextView(context).apply { text = "AI routing"; textSize = 14f })
+        layout.addView(picker, ViewGroup.LayoutParams(-1, -2))
+        layout.addView(geminiInput, ViewGroup.LayoutParams(-1, -2))
+        layout.addView(groqInput, ViewGroup.LayoutParams(-1, -2))
         layout.addView(info)
-        fun updateKeyField() {
-            val provider = picker.selectedItem?.toString() ?: GEMINI
-            keyInput.setText("")
-            keyInput.hint = if (readKey(context, provider).isNullOrBlank()) "Paste $provider API key" else "$provider API key saved — enter new key to replace"
+        fun refreshHints() {
+            geminiInput.hint = if (readKey(context, GEMINI).isNullOrBlank()) "Paste Gemini API key" else "Gemini key saved · enter to replace"
+            groqInput.hint = if (readKey(context, GROQ).isNullOrBlank()) "Paste Groq API key" else "Groq key saved · enter to replace"
         }
-        picker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) = updateKeyField()
-        }
-        updateKeyField()
+        refreshHints()
         AlertDialog.Builder(context).setTitle("AgentOS AI engine").setView(layout)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Save provider", null)
@@ -114,11 +117,17 @@ internal object ProviderHub {
             .create().also { dialog ->
                 dialog.setOnShowListener {
                     fun saveSelection(): String? {
-                        val provider = picker.selectedItem.toString()
-                        val value = keyInput.text.toString().trim()
-                        if (value.isNotEmpty()) saveKey(context, provider, value)
-                        if (readKey(context, provider).isNullOrBlank()) {
-                            keyInput.error = "Enter your $provider API key"
+                        geminiInput.text.toString().trim().takeIf { it.isNotEmpty() }?.let { saveKey(context, GEMINI, it) }
+                        groqInput.text.toString().trim().takeIf { it.isNotEmpty() }?.let { saveKey(context, GROQ, it) }
+                        val provider = picker.selectedItem?.toString() ?: HYBRID
+                        val needed = when (provider) {
+                            HYBRID -> listOf(GEMINI, GROQ)
+                            GEMINI -> listOf(GEMINI)
+                            else -> listOf(GROQ)
+                        }
+                        val missing = needed.firstOrNull { readKey(context, it).isNullOrBlank() }
+                        if (missing != null) {
+                            (if (missing == GEMINI) geminiInput else groqInput).error = "Enter your $missing API key"
                             return null
                         }
                         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("selected", provider).apply()
