@@ -28,6 +28,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Gemini/Groq agent providers sharing one allow-listed Android action executor. */
 internal object ProviderHub {
+    @Volatile private var stopRequested = false
+    fun stopAgent() { stopRequested = true }
     private const val PREFS = "agentos.providers"
     private const val ALIAS = "agentos.provider.keys"
     private const val GEMINI = "Gemini"
@@ -223,6 +225,7 @@ internal object ProviderHub {
                 val progress = AlertDialog.Builder(context).setTitle("AgentOS is working…")
                     .setMessage("Using $provider to plan and perform permitted phone actions")
                     .setCancelable(false).create()
+                stopRequested = false
                 progress.show()
                 CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
                     val result = withContext(Dispatchers.IO) {
@@ -319,6 +322,7 @@ internal object ProviderHub {
                     .put("parameters", geminiSchema(spec.schema)))
             }
             repeat(25) {
+                if (stopRequested) return "Stopped by user."
                 val payload = JSONObject().put("contents", contents)
                     .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations)))
                 val response = request("https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent?key=${android.net.Uri.encode(key)}",
