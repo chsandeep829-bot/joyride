@@ -37,7 +37,7 @@ internal object ProviderHub {
     private const val GROQ = "Groq"
     private val choices = listOf(GEMINI, GROQ)
     private const val GEMINI_MODEL = "gemini-3.8-flash"
-    private const val GROQ_MODEL = "qwen/qwen3.8-27b"
+    private const val GROQ_MODEL = "openai/gpt-oss-20b"
     private const val SYSTEM_PROMPT = "You are AgentOS, an Android phone assistant. Carry out the user's requested phone task using only the declared phone tools. Do not claim an action succeeded unless its tool result confirms it. Read the visible screen when needed. Never tap a payment, send, delete, purchase, submit, or confirmation control without asking the user for explicit confirmation first. Do not access passwords or credentials. If a tool says CONFIRMATION_REQUIRED, ask the user to confirm in plain language and wait for a new user instruction."
 
     fun selected(context: Context): String =
