@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import inc.`fun`.joyride.skydive.SkydiveWindows
+import inc.`fun`.joyride.skydive.SkydiveEditor
 import org.json.JSONObject
 
 /**
@@ -70,7 +71,7 @@ internal object PhoneActionExecutor {
                 val root = focusedRoot(service) ?: return "No accessible app window is focused."
                 val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                     ?: return "No focused input field was found."
-                if (field.isPassword || (field.inputType and 0x0000000f) == 2)
+                if (field.isPassword || SkydiveEditor.sensitive(field.inputType) || (field.inputType and 0x0000000f) == 2)
                     return "Typing into password or numeric credential fields is blocked."
                 val ok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
                     Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) })
@@ -113,7 +114,7 @@ internal object PhoneActionExecutor {
         var count = 0
         while (queue.isNotEmpty() && count++ < 250 && output.length < 5000) {
             val node = queue.removeFirst()
-            if (node.isVisibleToUser && !node.isPassword) {
+            if (node.isVisibleToUser && !node.isPassword && !SkydiveEditor.sensitive(node.inputType)) {
                 val value = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
                 if (value.isNotEmpty() && value !in output.toString().lines())
                     output.append(value.take(300)).append('\n')
