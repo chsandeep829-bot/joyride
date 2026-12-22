@@ -82,7 +82,7 @@ class AgentOverlayService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra("agentos_command", text))
         }
-        stop.setOnClickListener { stopSelf() }
+        stop.setOnClickListener { ProviderHub.stopAgent(); stopSelf() }
         panel = root
         window?.addView(root, params)
     }
