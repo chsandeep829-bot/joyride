@@ -78,14 +78,32 @@ internal object PhoneActionExecutor {
             "open_app" -> {
                 val query = args.optString("app").trim()
                 if (query.isEmpty()) return "App name is required."
-                val match = context.packageManager.getInstalledApplications(0).firstOrNull {
-                    context.packageManager.getApplicationLabel(it).toString().contains(query, true)
-                } ?: return "No installed app matched: $query"
-                val launch = context.packageManager.getLaunchIntentForPackage(match.packageName)
-                    ?: return "This app cannot be launched."
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val normalized = query.lowercase().replace(Regex("[^a-z0-9]"), "")
+                val aliases = mapOf(
+                    "youtube" to "com.google.android.youtube",
+                    "yt" to "com.google.android.youtube",
+                    "googleyoutube" to "com.google.android.youtube",
+                    "chrome" to "com.android.chrome",
+                    "whatsapp" to "com.whatsapp"
+                )
+                val pm = context.packageManager
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val launchables = pm.queryIntentActivities(launcherIntent, 0)
+                val aliasPackage = aliases[normalized]
+                val match = launchables.firstOrNull { info ->
+                    val packageName = info.activityInfo.packageName
+                    val label = info.loadLabel(pm).toString()
+                    packageName.equals(aliasPackage, true) ||
+                        label.lowercase().replace(Regex("[^a-z0-9]"), "") == normalized ||
+                        packageName.substringAfterLast('.').lowercase().replace(Regex("[^a-z0-9]"), "") == normalized
+                } ?: return if (aliasPackage != null && pm.getLaunchIntentForPackage(aliasPackage) == null)
+                    "$query is not installed or is disabled on this device. I checked launchable apps; I did not open anything."
+                else "No launchable app matched '$query'. Try the app's exact name or check whether it is installed."
+                val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(match.activityInfo.packageName, match.activityInfo.name)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launch)
-                "Opened " + context.packageManager.getApplicationLabel(match)
+                "Opened " + match.loadLabel(pm)
             }
             "press_back" -> if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
                 "Went back." else "Back action was not available."
