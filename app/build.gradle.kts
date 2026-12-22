@@ -3,16 +3,14 @@ plugins { id("com.android.application") }
 android {
     namespace = "inc.fun.joyride"
     compileSdk = 36
-    // F-Droid requires the APK signature block to omit Play dependency metadata.
     dependenciesInfo { includeInApk = false }
-    // Package native libraries unchanged so builds match with or without the NDK.
     packaging.jniLibs.keepDebugSymbols += "**/*.so"
     defaultConfig {
-        applicationId = "com.nexora.sandeep"
-        minSdk = 33
-        targetSdk = 36
-        versionCode = 29
-        versionName = "0.2.0"
+        applicationId = "com.agentos.sandeep"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 30
+        versionName = "1.0.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -30,7 +28,7 @@ android {
         signingConfigs.create("prototype") {
             storeFile = file(releaseStore)
             storePassword = providers.environmentVariable("SKYDROID_PASSWORD").get()
-            keyAlias = "skydroid"
+            keyAlias = "agentos"
             keyPassword = storePassword
         }
     }
