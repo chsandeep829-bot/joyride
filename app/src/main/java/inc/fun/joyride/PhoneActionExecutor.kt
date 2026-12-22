@@ -39,7 +39,7 @@ internal object PhoneActionExecutor {
         try {
             service.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, service.mainExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
-                    override fun onSuccess(result: AccessibilityService.TakeScreenshotResult) {
+                    override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                         var buffer: HardwareBuffer? = result.hardwareBuffer
                         try {
                             val bitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: return
