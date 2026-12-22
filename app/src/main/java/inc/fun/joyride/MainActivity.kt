@@ -22,8 +22,7 @@ import android.view.*
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.animation.DecelerateInterpolator
 import android.widget.*
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.ComponentActivity
 import inc.`fun`.joyride.art.*
 import inc.`fun`.joyride.skydive.SkydiveForeground
@@ -42,7 +41,7 @@ class MainActivity : ComponentActivity() {
     private val controlsWait = ControlsWait()
     private val main = Handler(Looper.getMainLooper())
     private val reconnectTimeout = Runnable { refresh() }
-    private val back = OnBackInvokedCallback { goBack() }
+    private val back = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = goBack() }
     private lateinit var container: ScrollView
     private lateinit var pages: FrameLayout
     private val current get() = pages.getChildAt(pages.childCount - 1)
@@ -62,16 +61,26 @@ class MainActivity : ComponentActivity() {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             setOnApplyWindowInsetsListener { v, insets ->
-                val safe = insets.getInsets(WindowInsets.Type.systemBars() or
-                    WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-                val pad = ((windowManager.currentWindowMetrics.bounds.width() - safe.left - safe.right - dp(520)) / 2).coerceAtLeast(0)
-                v.setPadding(safe.left + pad, safe.top, safe.right + pad, safe.bottom)
+                val left: Int
+                val top: Int
+                val right: Int
+                val bottom: Int
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                    left = safe.left; top = safe.top; right = safe.right; bottom = safe.bottom
+                } else {
+                    @Suppress("DEPRECATION")
+                    run { left = insets.systemWindowInsetLeft; top = insets.systemWindowInsetTop; right = insets.systemWindowInsetRight; bottom = insets.systemWindowInsetBottom }
+                }
+                val pad = ((resources.displayMetrics.widthPixels - left - right - dp(520)) / 2).coerceAtLeast(0)
+                v.setPadding(left + pad, top, right + pad, bottom)
                 insets
             }
         }
         pages = FrameLayout(this)
         container.addView(pages, MATCH_PARENT, MATCH_PARENT)
         setContentView(container)
+        onBackPressedDispatcher.addCallback(this, back)
         unwrapped = state?.getBoolean("unwrapped") == true
         accessStep = state?.getString("accessStep")?.let(AccessStep::valueOf) ?: AccessStep.INTRO
         pendingStart = state?.getBoolean("pendingStart") == true
@@ -127,9 +136,7 @@ class MainActivity : ComponentActivity() {
                 .withEndAction { pages.removeView(intro) }.start()
         }
         container.scrollTo(0, 0)
-        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
-        if (next == Page.ACCESS)
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+        back.isEnabled = next == Page.ACCESS
         refresh()
     }
 
@@ -247,6 +254,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun addTile() {
+        if (Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(this, R.string.manual_tile, Toast.LENGTH_LONG).show()
+            return
+        }
         val manager = getSystemService(StatusBarManager::class.java)
         if (manager == null) {
             Toast.makeText(this, R.string.manual_tile, Toast.LENGTH_LONG).show()
