@@ -4,6 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.graphics.Rect
+import android.graphics.Path
+import android.accessibilityservice.GestureDescription
 import android.view.accessibility.AccessibilityNodeInfo
 import inc.`fun`.joyride.skydive.SkydiveWindows
 import inc.`fun`.joyride.skydive.SkydiveEditor
@@ -41,6 +44,30 @@ internal object PhoneActionExecutor {
             "go_home" -> if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
                 "Went to the home screen." else "Home action was not available."
             "read_screen" -> readScreen(service)
+            "ui_tree" -> uiTree(service)
+            "tap_node" -> {
+                val id = args.optString("node_id")
+                val node = findNode(service, id) ?: return "Node not found. Refresh the UI tree first."
+                val ok = node.isVisibleToUser && node.isEnabled && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                node.recycle()
+                if (ok) "Tapped node $id." else "Node $id could not be activated."
+            }
+            "tap_xy" -> {
+                val x = args.optInt("x", -1); val y = args.optInt("y", -1)
+                if (x < 0 || y < 0) return "Valid x and y coordinates are required."
+                if (confirmationWords.any { args.optString("purpose").contains(it, true) })
+                    return "CONFIRMATION_REQUIRED: This coordinate action may be sensitive."
+                val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+                val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 80)).build()
+                if (service.dispatchGesture(gesture, null, null)) "Tapped screen coordinate ($x, $y)." else "Tap gesture was rejected."
+            }
+            "swipe" -> {
+                val x1=args.optInt("x1",-1); val y1=args.optInt("y1",-1); val x2=args.optInt("x2",-1); val y2=args.optInt("y2",-1)
+                if (listOf(x1,y1,x2,y2).any { it < 0 }) return "Four non-negative swipe coordinates are required."
+                val path = Path().apply { moveTo(x1.toFloat(),y1.toFloat()); lineTo(x2.toFloat(),y2.toFloat()) }
+                val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,450)).build()
+                if (service.dispatchGesture(gesture,null,null)) "Swiped screen." else "Swipe gesture was rejected."
+            }
             "tap_text" -> {
                 val target = args.optString("text").trim()
                 if (target.isEmpty()) return "Text to tap is required."
@@ -101,6 +128,43 @@ internal object PhoneActionExecutor {
             }
             else -> "Unsupported phone action: $name"
         }
+    }
+
+    private fun uiTree(service: SkydiveWindows): String {
+        val root = focusedRoot(service) ?: return """{"nodes":[]}"""
+        val out = org.json.JSONArray()
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, String>>()
+        queue.add(root to "0")
+        var count = 0
+        while (queue.isNotEmpty() && count++ < 220) {
+            val (node, id) = queue.removeFirst()
+            if (node.isVisibleToUser && !node.isPassword && !SkydiveEditor.sensitive(node.inputType)) {
+                val bounds = Rect(); node.getBoundsInScreen(bounds)
+                out.put(JSONObject().put("node_id",id)
+                    .put("text",(node.text ?: "").toString().take(240))
+                    .put("desc",(node.contentDescription ?: "").toString().take(240))
+                    .put("class",node.className?.toString().orEmpty())
+                    .put("clickable",node.isClickable).put("editable",node.isEditable)
+                    .put("bounds",JSONObject().put("left",bounds.left).put("top",bounds.top)
+                        .put("right",bounds.right).put("bottom",bounds.bottom)))
+            }
+            for (i in 0 until minOf(node.childCount,40)) node.getChild(i)?.let { queue.addLast(it to "$id.$i") }
+            node.recycle()
+        }
+        return JSONObject().put("nodes",out).toString()
+    }
+
+    private fun findNode(service: SkydiveWindows, id: String): AccessibilityNodeInfo? {
+        if (!id.matches(Regex("0(\\.[0-9]+)*"))) return null
+        var node = focusedRoot(service) ?: return null
+        val parts = id.split(".").drop(1)
+        for (part in parts) {
+            val index = part.toIntOrNull() ?: run { node.recycle(); return null }
+            val child = node.getChild(index)
+            node.recycle()
+            node = child ?: return null
+        }
+        return node
     }
 
     private fun focusedRoot(service: SkydiveWindows): AccessibilityNodeInfo? =
