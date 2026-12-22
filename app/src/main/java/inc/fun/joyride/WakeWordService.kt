@@ -174,6 +174,7 @@ class WakeWordService : Service() {
     companion object {
         private const val CHANNEL_ID = "agentos.wake"
         private const val NOTIFICATION_ID = 8291
+        private const val WAKE_DETECTED_NOTIFICATION_ID = 8292
         const val ACTION_STOP = "inc.fun.joyride.action.STOP_WAKE"
     }
 }
