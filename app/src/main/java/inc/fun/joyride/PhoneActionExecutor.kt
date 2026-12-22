@@ -1,0 +1,126 @@
+package inc.`fun`.joyride
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.accessibility.AccessibilityNodeInfo
+import inc.`fun`.joyride.skydive.SkydiveWindows
+import org.json.JSONObject
+
+/**
+ * Shared, provider-independent phone action layer.
+ * AI providers may request only these allow-listed actions; they never receive
+ * direct Android APIs, shell access, or arbitrary code execution.
+ */
+internal object PhoneActionExecutor {
+    private val confirmationWords = listOf(
+        "send", "pay", "payment", "transfer", "purchase", "buy", "delete",
+        "remove", "submit", "confirm", "place order", "install", "uninstall"
+    )
+
+    fun execute(context: Context, name: String, args: JSONObject): String {
+        val service = SkydiveWindows.instance
+            ?: return "Phone control is not enabled. Enable Nexora Controls in Android Accessibility settings."
+        return when (name) {
+            "open_app" -> {
+                val query = args.optString("app").trim()
+                if (query.isEmpty()) return "App name is required."
+                val match = context.packageManager.getInstalledApplications(0).firstOrNull {
+                    context.packageManager.getApplicationLabel(it).toString().contains(query, true)
+                } ?: return "No installed app matched: $query"
+                val launch = context.packageManager.getLaunchIntentForPackage(match.packageName)
+                    ?: return "This app cannot be launched."
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+                "Opened " + context.packageManager.getApplicationLabel(match)
+            }
+            "press_back" -> if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+                "Went back." else "Back action was not available."
+            "go_home" -> if (service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME))
+                "Went to the home screen." else "Home action was not available."
+            "read_screen" -> readScreen(service)
+            "tap_text" -> {
+                val target = args.optString("text").trim()
+                if (target.isEmpty()) return "Text to tap is required."
+                if (confirmationWords.any { target.contains(it, true) })
+                    return "CONFIRMATION_REQUIRED: Tapping '$target' may submit, send, pay, delete, or confirm something. Ask the user to explicitly confirm before trying again."
+                val root = focusedRoot(service) ?: return "No accessible app window is focused."
+                val nodes = runCatching { root.findAccessibilityNodeInfosByText(target) }.getOrNull().orEmpty()
+                val node = nodes.firstOrNull { it.isVisibleToUser && it.isEnabled }
+                    ?: return "Could not find visible text: $target"
+                var candidate: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+                repeat(5) {
+                    val current = candidate ?: return@repeat
+                    if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        candidate = null
+                        return "Tapped '$target'."
+                    }
+                    val parent = current.parent
+                    current.recycle()
+                    candidate = parent
+                }
+                candidate?.recycle()
+                "Found '$target' but could not activate it."
+            }
+            "type_text" -> {
+                val value = args.optString("text")
+                if (value.isEmpty()) return "Text to type is required."
+                if (value.length > 4000) return "Text is too long (maximum 4000 characters)."
+                val root = focusedRoot(service) ?: return "No accessible app window is focused."
+                val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    ?: return "No focused input field was found."
+                if (field.isPassword || (field.inputType and 0x0000000f) == 2)
+                    return "Typing into password or numeric credential fields is blocked."
+                val ok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
+                    Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) })
+                field.recycle()
+                if (ok) "Entered text into the focused field." else "The focused field rejected text input."
+            }
+            "scroll" -> {
+                val direction = args.optString("direction", "down")
+                if (direction !in listOf("up", "down")) return "Direction must be up or down."
+                val root = focusedRoot(service) ?: return "No accessible app window is focused."
+                val nodes = ArrayDeque<AccessibilityNodeInfo>()
+                nodes.add(root)
+                var moved = false
+                var count = 0
+                while (nodes.isNotEmpty() && count++ < 250 && !moved) {
+                    val node = nodes.removeFirst()
+                    if (node.isScrollable && node.isVisibleToUser) {
+                        moved = node.performAction(if (direction == "down")
+                            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+                    }
+                    if (!moved) for (i in 0 until minOf(node.childCount, 50)) {
+                        node.getChild(i)?.let(nodes::addLast)
+                    }
+                    node.recycle()
+                }
+                if (moved) "Scrolled $direction." else "No scrollable area was found."
+            }
+            else -> "Unsupported phone action: $name"
+        }
+    }
+
+    private fun focusedRoot(service: SkydiveWindows): AccessibilityNodeInfo? =
+        runCatching { service.windows.firstOrNull { it.isFocused }?.root }.getOrNull()
+
+    private fun readScreen(service: SkydiveWindows): String {
+        val root = focusedRoot(service) ?: return "No accessible app window is focused."
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        val output = StringBuilder()
+        queue.add(root)
+        var count = 0
+        while (queue.isNotEmpty() && count++ < 250 && output.length < 5000) {
+            val node = queue.removeFirst()
+            if (node.isVisibleToUser && !node.isPassword) {
+                val value = (node.text ?: node.contentDescription)?.toString()?.trim().orEmpty()
+                if (value.isNotEmpty() && value !in output.toString().lines())
+                    output.append(value.take(300)).append('\n')
+            }
+            for (i in 0 until minOf(node.childCount, 50)) node.getChild(i)?.let(queue::addLast)
+            node.recycle()
+        }
+        return output.toString().trim().ifEmpty { "No readable screen text is exposed by this app." }
+    }
+}
