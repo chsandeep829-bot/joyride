@@ -90,7 +90,7 @@ internal object ProviderHub {
     }
 
     private fun saveKeys(context: Context, provider: String, raw: String) {
-        val values = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val values = raw.split(Regex("[,\\r\\n]+")).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (values.isEmpty()) return
         val existing = readKeys(context, provider).toMutableList()
         values.forEach { if (it !in existing) existing.add(it) }
@@ -115,17 +115,17 @@ internal object ProviderHub {
         picker.adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, listOf(HYBRID, GEMINI, GROQ))
         picker.setSelection(listOf(HYBRID, GEMINI, GROQ).indexOf(selected(context)).coerceAtLeast(0))
         val geminiInput = EditText(context).apply {
-            hint = "Gemini API keys (one key per line)"
+            hint = "Gemini API keys (comma or new-line separated)"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 2; maxLines = 4; setSingleLine(false)
         }
         val groqInput = EditText(context).apply {
-            hint = "Groq API keys (one key per line)"
+            hint = "Groq API keys (comma or new-line separated)"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 2; maxLines = 4; setSingleLine(false)
         }
         val info = TextView(context).apply {
-            text = "Hybrid failover order: Gemini key 1 → Groq key 1 → Groq key 2 → Gemini key 2, then remaining keys. Paste multiple keys one per line. Keys are encrypted on this device."
+            text = "Hybrid failover order: Gemini key 1 → Groq key 1 → Groq key 2 → Gemini key 2, then remaining keys. Paste multiple keys separated by commas or new lines (up to 20 per provider). Keys are encrypted on this device."
             textSize = 13f
             setPadding(0, context.dp(12), 0, context.dp(8))
         }
@@ -135,7 +135,7 @@ internal object ProviderHub {
         layout.addView(groqInput, ViewGroup.LayoutParams(-1, -2))
         layout.addView(info)
         fun refreshHints() {
-            geminiInput.hint = "Gemini keys saved: ${readKeys(context, GEMINI).size} · add more, one per line"
+            geminiInput.hint = "Gemini keys saved: ${readKeys(context, GEMINI).size} · add more, comma/new-line separated"
             groqInput.hint = "Groq keys saved: ${readKeys(context, GROQ).size} · add more, one per line"
         }
         refreshHints()
