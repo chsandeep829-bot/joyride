@@ -170,7 +170,7 @@ internal object ProviderHub {
             .setPositiveButton("Run on phone", null).create()
         speak.setOnClickListener {
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                context.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 73)
+                (context as? MainActivity)?.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 73)
                 Toast.makeText(context, "Allow microphone access, then tap Speak command again.", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
