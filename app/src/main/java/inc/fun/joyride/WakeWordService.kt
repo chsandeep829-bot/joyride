@@ -32,7 +32,11 @@ class WakeWordService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForeground(NOTIFICATION_ID, notification())
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification())
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             stopSelf()
             return
@@ -56,7 +60,7 @@ class WakeWordService : Service() {
             .getString("phrase", "Hey Sandeep").orEmpty().trim()
 
     private fun startRecognizer() {
-        if (triggered || isDestroyed) return
+        if (triggered) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             stopSelf()
             return
@@ -124,10 +128,10 @@ class WakeWordService : Service() {
         }
         val engine = tts
         if (engine == null) {
-            main.postDelayed(launch, 300)
+            main.postDelayed({ launch() }, 300)
         } else {
             engine.speak("Yes, I'm listening.", TextToSpeech.QUEUE_FLUSH, null, "agentos-wake")
-            main.postDelayed(launch, 1000)
+            main.postDelayed({ launch() }, 1000)
         }
     }
 
