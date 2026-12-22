@@ -48,6 +48,11 @@ internal object PhoneActionExecutor {
             "tap_node" -> {
                 val id = args.optString("node_id")
                 val node = findNode(service, id) ?: return "Node not found. Refresh the UI tree first."
+                val label = ((node.text ?: "") .toString() + " " + (node.contentDescription ?: "").toString()).trim()
+                if (confirmationWords.any { label.contains(it, true) }) {
+                    node.recycle()
+                    return "CONFIRMATION_REQUIRED: '$label' may submit, send, pay, delete, or confirm something. Ask the user first."
+                }
                 val ok = node.isVisibleToUser && node.isEnabled && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 node.recycle()
                 if (ok) "Tapped node $id." else "Node $id could not be activated."
@@ -55,8 +60,9 @@ internal object PhoneActionExecutor {
             "tap_xy" -> {
                 val x = args.optInt("x", -1); val y = args.optInt("y", -1)
                 if (x < 0 || y < 0) return "Valid x and y coordinates are required."
-                if (confirmationWords.any { args.optString("purpose").contains(it, true) })
-                    return "CONFIRMATION_REQUIRED: This coordinate action may be sensitive."
+                val purpose = args.optString("purpose").trim()
+                if (purpose.isEmpty() || confirmationWords.any { purpose.contains(it, true) })
+                    return "CONFIRMATION_REQUIRED: Coordinate taps require a clear, non-sensitive purpose. Ask the user before proceeding."
                 val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
                 val gesture = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 80)).build()
                 if (service.dispatchGesture(gesture, null, null)) "Tapped screen coordinate ($x, $y)." else "Tap gesture was rejected."
@@ -148,7 +154,7 @@ internal object PhoneActionExecutor {
                     .put("bounds",JSONObject().put("left",bounds.left).put("top",bounds.top)
                         .put("right",bounds.right).put("bottom",bounds.bottom)))
             }
-            for (i in 0 until minOf(node.childCount,40)) node.getChild(i)?.let { queue.addLast(it to "$id.$i") }
+            if (!node.isPassword && !SkydiveEditor.sensitive(node.inputType)) for (i in 0 until minOf(node.childCount,40)) node.getChild(i)?.let { queue.addLast(it to "$id.$i") }
             node.recycle()
         }
         return JSONObject().put("nodes",out).toString()
