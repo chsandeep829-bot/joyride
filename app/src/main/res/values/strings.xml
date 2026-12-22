@@ -1,24 +1,24 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name" translatable="false">Nexora</string>
-    <string name="controls_name">Nexora Controls</string>
+    <string name="app_name" translatable="false">AgentOS</string>
+    <string name="controls_name">AgentOS Controls</string>
     <string name="switch_account">AI providers</string>
-    <string name="skydive_access_title">Nexora phone controls</string>
+    <string name="skydive_access_title">AgentOS phone controls</string>
     <string name="skydive_access_detail">Choose Gemini or Groq in AI provider settings to run phone commands.</string>
-    <string name="controls_wait">Connecting to Nexora Controls…</string>
-    <string name="controls_timeout">Nexora Controls didn’t connect. Tap Start to try again.</string>
-    <string name="controls_hint">Tap %1$s.\nBlocked? Return to Nexora.</string>
+    <string name="controls_wait">Connecting to AgentOS Controls…</string>
+    <string name="controls_timeout">AgentOS Controls didn’t connect. Tap Start to try again.</string>
+    <string name="controls_hint">Tap %1$s.\nBlocked? Return to AgentOS.</string>
     <string name="home_credit">An experiment by <a href="https://x.com/fundotinc">fun.inc</a>\nUses your selected Gemini or Groq API</string>
     <string name="more_options">More options</string>
     <string name="replay_setup">Replay setup</string>
-    <string name="widget_name">Start Nexora</string>
-    <string name="widget_description">Start a voice session with Nexora.</string>
+    <string name="widget_name">Start AgentOS</string>
+    <string name="widget_description">Start a voice session with AgentOS.</string>
     <string name="add_widget">Add Widget to Home</string>
     <string name="add_tile">Add to Quick Settings</string>
     <string name="tile_active">Active</string>
     <string name="tile_inactive">Inactive</string>
-    <string name="tile_already_added">Nexora is already in Quick Settings.</string>
-    <string name="manual_tile">Open Quick Settings, tap Edit, and add Nexora.</string>
-    <string name="manual_widget">Touch and hold an empty spot on your Home screen, then choose Widgets → Nexora → Start Nexora.</string>
+    <string name="tile_already_added">AgentOS is already in Quick Settings.</string>
+    <string name="manual_tile">Open Quick Settings, tap Edit, and add AgentOS.</string>
+    <string name="manual_widget">Touch and hold an empty spot on your Home screen, then choose Widgets → AgentOS → Start AgentOS.</string>
     <!-- The animation paints each dot independently. -->
     <string name="connecting" tools:ignore="TypographyEllipsis">Connecting...</string>
     <string name="listening">Listening</string>
@@ -28,7 +28,7 @@
     <string name="connecting_muted">Connecting with microphone muted…</string>
     <string name="voice_greeting">"Let's ride!"</string>
     <string name="working">Working</string>
-    <string name="access">Nexora uses Android Accessibility to read visible non-sensitive screen text and perform the phone actions you request.</string>
+    <string name="access">AgentOS uses Android Accessibility to read visible non-sensitive screen text and perform the phone actions you request.</string>
     <string name="meet_joy">Open the foil pouch to meet Joy</string>
     <string name="greeting">"Hi, I'm Joy."</string>
     <string name="enable_controls">Turn on %1$s to let Joy use any apps you have installed.</string>
@@ -39,8 +39,8 @@
     <string name="retry_help">Tap <b>^1</b>, then turn on\n<b>Use ^1</b>.</string>
     <string name="still_blocked">Still blocked?</string>
     <string name="open_accessibility">Open Accessibility</string>
-    <string name="start_voice">Start Nexora</string>
-    <string name="stop_session">Stop Nexora</string>
-    <string name="session_active">Nexora is active</string>
+    <string name="start_voice">Start AgentOS</string>
+    <string name="stop_session">Stop AgentOS</string>
+    <string name="session_active">AgentOS is active</string>
     <string name="pill_timeout">Max session length hit</string>
 </resources>
