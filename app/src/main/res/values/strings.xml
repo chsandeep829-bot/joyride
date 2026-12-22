@@ -28,7 +28,7 @@
     <string name="connecting_muted">Connecting with microphone muted…</string>
     <string name="voice_greeting">"Let's ride!"</string>
     <string name="working">Working</string>
-    <string name="access">AgentOS uses Android Accessibility to read visible non-sensitive screen text and perform the phone actions you request.</string>
+    <string name="access">AgentOS uses Accessibility to inspect visible app controls and non-sensitive text, identify buttons and input fields, and perform actions you request such as tapping, scrolling, and typing ordinary text. It does not read password fields or enter passwords, OTPs, or UPI PINs. Android requires you to enable this service in Settings; you can turn it off there at any time.</string>
     <string name="meet_joy">Open the foil pouch to meet Joy</string>
     <string name="greeting">"Hi, I'm Joy."</string>
     <string name="enable_controls">Turn on %1$s to let Joy use any apps you have installed.</string>
