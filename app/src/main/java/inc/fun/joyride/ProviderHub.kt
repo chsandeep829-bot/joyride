@@ -183,7 +183,7 @@ internal object ProviderHub {
                     props.put(name, JSONObject().put("type", "string").put("description", description))
                 }
             })
-            .put("required", JSONArray(required.split(",")))
+            .put("required", if (required.isBlank()) JSONArray() else JSONArray(required.split(",")))
         return listOf(
             ToolSpec("open_app", "Open an installed Android app by its visible name.",
                 schema("app" to "Installed app name", required = "app")),
