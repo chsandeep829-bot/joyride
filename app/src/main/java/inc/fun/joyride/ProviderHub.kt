@@ -201,17 +201,18 @@ internal object ProviderHub {
             input.setSelection(input.text.length)
         }
         startListening = {
-            if (!listening) return
-            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.getDefault().toLanguageTag())
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            runCatching { recognizer?.startListening(request) }.onFailure {
-                listening = false
-                speak.text = "Start voice typing"
-                speechStatus.text = "Could not start voice typing. Check your microphone and speech service."
+            if (listening) {
+                val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.getDefault().toLanguageTag())
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                runCatching { recognizer?.startListening(request) }.onFailure {
+                    listening = false
+                    speak.text = "Start voice typing"
+                    speechStatus.text = "Could not start voice typing. Check your microphone and speech service."
+                }
             }
         }
         speak.setOnClickListener {
