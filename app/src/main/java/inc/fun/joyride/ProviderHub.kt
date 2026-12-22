@@ -343,6 +343,9 @@ internal object ProviderHub {
                     val args = call.optJSONObject("args") ?: JSONObject()
                     val result = PhoneActionExecutor.execute(context, name, args)
                     log.add("$name: $result")
+                    if (result.startsWith("CONFIRMATION_REQUIRED:")) {
+                        return "PAUSED_FOR_USER_CONFIRMATION\n$result\n\nAgentOS did not perform this action. Review it in the app, then give a new command if you want to proceed."
+                    }
                     responses.put(JSONObject().put("functionResponse",
                         JSONObject().put("name", name).put("response", JSONObject().put("result", result))))
                 }
@@ -380,6 +383,9 @@ internal object ProviderHub {
                     val args = runCatching { JSONObject(fn.optString("arguments", "{}")) }.getOrDefault(JSONObject())
                     val result = PhoneActionExecutor.execute(context, name, args)
                     log.add("$name: $result")
+                    if (result.startsWith("CONFIRMATION_REQUIRED:")) {
+                        return "PAUSED_FOR_USER_CONFIRMATION\n$result\n\nAgentOS did not perform this action. Review it in the app, then give a new command if you want to proceed."
+                    }
                     messages.put(JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", result))
                 }
             }
