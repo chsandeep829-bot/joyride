@@ -64,8 +64,20 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Build signed release APK
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+      - name: Build signed release APK (retry transient Maven errors)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --stacktrace assembleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build attempt $attempt failed; retrying after a short dependency-repository cooldown."
+              sleep $((attempt * 30))
+            fi
+          done
+          exit 1
 
       - name: Upload release APK
         uses: actions/upload-artifact@v4
