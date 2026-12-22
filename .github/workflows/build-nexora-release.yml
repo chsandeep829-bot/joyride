@@ -7,9 +7,14 @@ on:
       - nexora/multi-provider-assistant
     paths:
       - 'app/**'
+      - 'kernel/**'
       - '*.gradle.kts'
       - 'gradle/**'
       - '.github/workflows/build-nexora-release.yml'
+
+concurrency:
+  group: nexora-release-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
