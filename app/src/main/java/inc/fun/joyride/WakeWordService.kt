@@ -123,6 +123,7 @@ class WakeWordService : Service() {
         // A wake phrase must never bring the app to the foreground or start another
         // microphone session automatically. Notify silently and wait for an explicit tap.
         val open = Intent(this, MainActivity::class.java)
+            .putExtra("agentos_wake_word", true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pending = android.app.PendingIntent.getActivity(
             this, 8292, open,
