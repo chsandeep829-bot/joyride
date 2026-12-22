@@ -158,16 +158,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refresh() {
-        if (page == Page.HOME && denialPending && !live) {
-            denialPending = false
-            accessDenied = true
-            widgetStart = false
-            pendingStart = false
-            controlsWait.deadline = 0L
-            awaitingLogin = false
-            signInError = null
-            offerWidget = false
-        }
         if (page == Page.ACCESS && (accessStep != AccessStep.INTRO || pendingStart) && controlsEnabled) return finishSetup()
         when (val view = current) {
             is SetupView -> {
@@ -323,13 +313,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVoice() {
-        if (page != Page.HOME || accessDenied || signing || live || pendingStart) return
+        if (page != Page.HOME || live || pendingStart) return
         offerWidget = false
         message = ""
-        return ProviderHub.openAssistant(this)
-        pendingStart = true
-        controlsWait.begin(SystemClock.uptimeMillis())
-        refresh()
+        ProviderHub.openAssistant(this)
     }
 
     private fun requestVoicePermissions() {
@@ -415,7 +402,7 @@ class MainActivity : ComponentActivity() {
         private const val MICROPHONE = 1
         private const val SCREEN = 2
         private val visible = MutableStateFlow<MainActivity?>(null)
-                private var message = ""
+        private var message = ""
 
         internal fun skydiveDenied() { update("Phone-control access was denied.") }
 
