@@ -339,6 +339,7 @@ internal object ProviderHub {
             }
         }
         dialog.show()
+        if (autoListen) speak.performClick()
     }
 
     private fun runHybrid(context: Context, prompt: String): String {
