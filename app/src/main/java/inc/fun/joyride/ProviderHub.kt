@@ -359,7 +359,8 @@ internal object ProviderHub {
                     JSONObject().put("name", spec.name).put("description", spec.description)
                         .put("parameters", spec.schema)))
             }
-            repeat(8) {
+            repeat(25) {
+                if (stopRequested) return "Stopped by user."
                 val payload = JSONObject().put("model", GROQ_MODEL).put("messages", messages)
                     .put("tools", tools).put("tool_choice", "auto")
                 val response = request("https://api.groq.com/openai/v1/chat/completions", key, payload)
@@ -371,6 +372,7 @@ internal object ProviderHub {
                     return (finalText.trim() + if (log.isEmpty()) "" else "\n\nActions:\n" + log.joinToString("\n")).trim()
                 }
                 for (i in 0 until calls.length()) {
+                    if (stopRequested) return "Stopped by user."
                     val call = calls.getJSONObject(i)
                     val fn = call.getJSONObject("function")
                     val name = fn.getString("name")
