@@ -151,8 +151,9 @@ internal object ProviderHub {
     fun openAssistant(context: MainActivity, initialPrompt: String? = null) = openAgent(context, selected(context), initialPrompt)
 
     private fun openAgent(context: MainActivity, provider: String, initialPrompt: String? = null) {
-        val key = readKey(context, provider)
-        if (key.isNullOrBlank()) {
+        val key = readKey(context, if (provider == HYBRID) GROQ else provider)
+        val hybridMissing = provider == HYBRID && (readKey(context, GROQ).isNullOrBlank() || readKey(context, GEMINI).isNullOrBlank())
+        if (key.isNullOrBlank() || hybridMissing) {
             showSettings(context)
             return
         }
@@ -225,7 +226,7 @@ internal object ProviderHub {
                 progress.show()
                 CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
                     val result = withContext(Dispatchers.IO) {
-                        runCatching { runAgent(context.applicationContext, provider, key, prompt) }
+                        runCatching { if (provider == HYBRID) runHybrid(context.applicationContext, prompt) else runAgent(context.applicationContext, provider, key, prompt) }
                     }
                     progress.dismiss()
                     result.getOrNull()?.let { speech.speak(it.take(3500), TextToSpeech.QUEUE_FLUSH, null, "agentos-result") }
@@ -239,6 +240,17 @@ internal object ProviderHub {
             }
         }
         dialog.show()
+    }
+
+    private fun runHybrid(context: Context, prompt: String): String {
+        val groqKey = readKey(context, GROQ) ?: error("Groq API key is missing.")
+        val geminiKey = readKey(context, GEMINI) ?: error("Gemini API key is missing.")
+        return try {
+            runAgent(context, GROQ, groqKey, prompt)
+        } catch (first: Exception) {
+            val fallback = runAgent(context, GEMINI, geminiKey, prompt)
+            "Groq request failed; Gemini fallback was used.\n\n$fallback"
+        }
     }
 
     private data class ToolSpec(val name: String, val description: String, val schema: JSONObject)
