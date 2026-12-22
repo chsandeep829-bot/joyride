@@ -35,19 +35,24 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-      - name: Generate temporary release signing key
+      - name: Restore permanent AgentOS release signing key
         shell: bash
+        env:
+          AGENTOS_KEYSTORE_BASE64: ${{ secrets.AGENTOS_KEYSTORE_BASE64 }}
+          AGENTOS_STORE_PASSWORD: ${{ secrets.AGENTOS_STORE_PASSWORD }}
+          AGENTOS_KEY_PASSWORD: ${{ secrets.AGENTOS_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          test -n "$AGENTOS_KEYSTORE_BASE64" || { echo "Missing AGENTOS_KEYSTORE_BASE64 repository secret"; exit 1; }
+          test -n "$AGENTOS_STORE_PASSWORD" || { echo "Missing AGENTOS_STORE_PASSWORD repository secret"; exit 1; }
+          test -n "$AGENTOS_KEY_PASSWORD" || { echo "Missing AGENTOS_KEY_PASSWORD repository secret"; exit 1; }
           STORE="$RUNNER_TEMP/agentos-release.jks"
-          PASSWORD="$(openssl rand -hex 32)"
-          keytool -genkeypair -v \
-            -keystore "$STORE" -storetype JKS \
-            -storepass "$PASSWORD" -keypass "$PASSWORD" \
-            -alias agentos -keyalg RSA -keysize 3072 -validity 10000 \
-            -dname "CN=AgentOS Release, O=AgentOS, L=Hyderabad, ST=Telangana, C=IN"
-          echo "SKYDROID_STORE=$STORE" >> "$GITHUB_ENV"
-          echo "SKYDROID_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          printf '%s' "$AGENTOS_KEYSTORE_BASE64" | base64 --decode > "$STORE"
+          chmod 600 "$STORE"
+          keytool -list -keystore "$STORE" -storepass "$AGENTOS_STORE_PASSWORD" -alias agentos-release >/dev/null
+          echo "AGENTOS_STORE_FILE=$STORE" >> "$GITHUB_ENV"
+          echo "AGENTOS_STORE_PASSWORD=$AGENTOS_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "AGENTOS_KEY_PASSWORD=$AGENTOS_KEY_PASSWORD" >> "$GITHUB_ENV"
       - name: Build release APK (retry transient Maven rate limits)
         shell: bash
         run: |
