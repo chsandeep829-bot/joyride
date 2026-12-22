@@ -5,6 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.graphics.Rect
+import android.graphics.Bitmap
+import android.hardware.HardwareBuffer
+import android.os.Build
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.graphics.Path
 import android.accessibilityservice.GestureDescription
 import android.view.accessibility.AccessibilityNodeInfo
@@ -22,6 +29,46 @@ internal object PhoneActionExecutor {
         "send", "pay", "payment", "transfer", "purchase", "buy", "delete",
         "remove", "submit", "confirm", "place order", "install", "uninstall"
     )
+
+    /** Captures a short-lived, downscaled JPEG through the user's enabled accessibility service. */
+    fun captureScreenJpegBase64(): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val service = SkydiveWindows.instance ?: return null
+        val completed = CountDownLatch(1)
+        var encoded: String? = null
+        try {
+            service.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, service.mainExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(result: AccessibilityService.TakeScreenshotResult) {
+                        var buffer: HardwareBuffer? = result.hardwareBuffer
+                        try {
+                            val bitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: return
+                            val maxWidth = 720
+                            val scaled = if (bitmap.width > maxWidth) {
+                                Bitmap.createScaledBitmap(bitmap, maxWidth,
+                                    (bitmap.height.toFloat() * maxWidth / bitmap.width).toInt().coerceAtLeast(1), true)
+                            } else bitmap
+                            val bytes = ByteArrayOutputStream()
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 62, bytes)
+                            if (scaled !== bitmap) scaled.recycle()
+                            bitmap.recycle()
+                            encoded = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                        } catch (_: Exception) {
+                            encoded = null
+                        } finally {
+                            buffer?.close()
+                            buffer = null
+                            completed.countDown()
+                        }
+                    }
+                    override fun onFailure(errorCode: Int) { completed.countDown() }
+                })
+            if (!completed.await(4, TimeUnit.SECONDS)) return null
+            return encoded
+        } catch (_: Exception) {
+            return null
+        }
+    }
 
     fun execute(context: Context, name: String, args: JSONObject): String {
         val service = SkydiveWindows.instance
