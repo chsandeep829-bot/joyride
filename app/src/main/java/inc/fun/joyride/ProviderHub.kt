@@ -333,7 +333,13 @@ internal object ProviderHub {
                         .setMessage(result.getOrElse { "Task failed: ${it.message ?: it.javaClass.simpleName}" })
                         .setPositiveButton("New command") { _, _ -> openAgent(context, provider) }
                         .setNegativeButton("Close", null).create()
-                    resultDialog.setOnDismissListener { speech.shutdown() }
+                    resultDialog.setOnDismissListener {
+                        speech.shutdown()
+                        if (autoListen && context.getSharedPreferences("agentos.wake", Context.MODE_PRIVATE)
+                                .getBoolean("enabled", false)) {
+                            runCatching { context.startForegroundService(Intent(context, WakeWordService::class.java)) }
+                        }
+                    }
                     resultDialog.show()
                 }
             }
