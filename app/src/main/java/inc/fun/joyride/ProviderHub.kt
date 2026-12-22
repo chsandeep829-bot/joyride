@@ -486,7 +486,7 @@ internal object ProviderHub {
                     JSONObject().put("name", spec.name).put("description", spec.description)
                         .put("parameters", spec.schema)))
             }
-            repeat(25) {
+            repeat(12) {
                 if (stopRequested) return "Stopped by user."
                 val payload = JSONObject().put("model", GROQ_MODEL).put("messages", messages)
                     .put("tools", tools).put("tool_choice", "auto")
