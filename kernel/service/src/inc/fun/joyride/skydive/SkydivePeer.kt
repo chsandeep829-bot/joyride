@@ -4,7 +4,6 @@ import android.content.*
 import android.media.projection.MediaProjection
 import android.os.*
 import android.util.Log
-import inc.`fun`.joyride.ChatLogin
 import kotlinx.coroutines.*
 import org.webrtc.audio.JavaAudioDeviceModule
 import org.json.JSONObject
@@ -44,7 +43,6 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Skydive-WebRTC") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(worker + SupervisorJob())
-    private val login = ChatLogin(owner)
     private val voice = task.isEmpty()
     private val ink = true
     private var egl: EglBase? = null
@@ -166,16 +164,11 @@ internal class SkydivePeer(private val owner: SkydiveForeground, private val tas
                 if (closed) return@launch
                 stage = "Sign-in or signaling"
                 val answer = withContext(Dispatchers.IO) {
-                    var refresh = false
-                    val signal = SkydiveSignaling({ login.access(refresh) }, SystemClock::elapsedRealtime,
-                        owner.handshake, Dispatchers.IO.asExecutor()).also { exchange = it }
+                    val signal = SkydiveSignaling({
+                        throw IllegalStateException("Legacy ChatGPT transport is disabled in Nexora")
+                    }, SystemClock::elapsedRealtime, owner.handshake, Dispatchers.IO.asExecutor()).also { exchange = it }
                     if (closed) error("Stopped")
-                    try { signal.answer(sdp, ink) }
-                    catch (e: SkydiveSignaling.Status) {
-                        if (e.code != 401 || closed) throw e
-                        refresh = true
-                        signal.answer(sdp, ink)
-                    }
+                    signal.answer(sdp, ink)
                 }
                 if (closed) return@launch
                 stage = "Answer"
