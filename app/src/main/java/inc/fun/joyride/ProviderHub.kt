@@ -161,7 +161,8 @@ internal object ProviderHub {
         val speak = Button(context).apply { text = "Speak command" }
         commandLayout.addView(speak, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         var recognizer: SpeechRecognizer? = null
-        val speech = TextToSpeech(context) { status ->
+        lateinit var speech: TextToSpeech
+        speech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) speech.setLanguage(Locale.getDefault())
         }
         val dialog = AlertDialog.Builder(context).setTitle("Nexora · $provider phone assistant")
@@ -202,10 +203,7 @@ internal object ProviderHub {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
         }
-        dialog.setOnDismissListener {
-            recognizer?.destroy()
-            speech.shutdown()
-        }
+        dialog.setOnDismissListener { recognizer?.destroy() }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val prompt = input.text.toString().trim()
@@ -221,10 +219,12 @@ internal object ProviderHub {
                     }
                     progress.dismiss()
                     result.getOrNull()?.let { speech.speak(it.take(3500), TextToSpeech.QUEUE_FLUSH, null, "nexora-result") }
-                    AlertDialog.Builder(context).setTitle("Nexora result")
+                    val resultDialog = AlertDialog.Builder(context).setTitle("Nexora result")
                         .setMessage(result.getOrElse { "Task failed: ${it.message ?: it.javaClass.simpleName}" })
                         .setPositiveButton("New command") { _, _ -> openAgent(context, provider) }
-                        .setNegativeButton("Close", null).show()
+                        .setNegativeButton("Close", null).create()
+                    resultDialog.setOnDismissListener { speech.shutdown() }
+                    resultDialog.show()
                 }
             }
         }
