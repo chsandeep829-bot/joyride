@@ -303,9 +303,13 @@ class MainActivity : ComponentActivity() {
         }
         options.menu.add("Start floating AgentOS").setOnMenuItemClickListener {
             if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")))
-                Toast.makeText(this, "AgentOS needs Display over other apps to show its floating command panel.", Toast.LENGTH_LONG).show()
+                AlertDialog.Builder(this)
+                    .setTitle("Allow AgentOS floating panel?")
+                    .setMessage("This special permission lets AgentOS display a small movable command panel above other apps. It is used only for the floating Run and STOP controls. AgentOS cannot grant this permission itself; Android Settings will ask you to enable it. You can revoke it at any time.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Open Android settings") { _, _ ->
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    }.show()
             } else {
                 startService(Intent(this, AgentOverlayService::class.java))
             }
@@ -341,13 +345,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun share() {
-        val manager = getSystemService(MediaProjectionManager::class.java)!!
-        val prompt = if (Build.VERSION.SDK_INT >= 34) {
-            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-        } else {
-            manager.createScreenCaptureIntent()
-        }
-        startActivityForResult(prompt, SCREEN)
+        AlertDialog.Builder(this)
+            .setTitle("Allow screen capture for AgentOS?")
+            .setMessage("AgentOS needs temporary access to the screen only while you run a screen-aware task. Android will show its own screen-sharing consent. The app can then inspect the screen to understand the current app and perform the action you requested. Do not start screen sharing on screens containing passwords, OTPs, UPI PINs, or other private information. You can stop the session at any time.")
+            .setNegativeButton("Not now") { _, _ ->
+                pendingStart = false
+                message = "Screen capture was not started."
+                refresh()
+            }
+            .setPositiveButton("Continue") { _, _ ->
+                val manager = getSystemService(MediaProjectionManager::class.java)!!
+                val prompt = if (Build.VERSION.SDK_INT >= 34) {
+                    manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                } else {
+                    manager.createScreenCaptureIntent()
+                }
+                startActivityForResult(prompt, SCREEN)
+            }.show()
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<String>, grants: IntArray) {
