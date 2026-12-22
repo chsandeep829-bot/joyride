@@ -5,6 +5,13 @@ import android.content.Context
 import android.util.Base64
 import android.view.ViewGroup
 import android.widget.*
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.Manifest
+import android.content.pm.PackageManager
+import java.util.Locale
 import inc.`fun`.joyride.art.dp
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -146,9 +153,59 @@ internal object ProviderHub {
             maxLines = 5
             setPadding(context.dp(18), context.dp(14), context.dp(18), context.dp(14))
         }
+        val commandLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(context.dp(20), context.dp(8), context.dp(20), 0)
+            addView(input, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val speak = Button(context).apply { text = "Speak command" }
+        commandLayout.addView(speak, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        var recognizer: SpeechRecognizer? = null
+        val speech = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) speech.setLanguage(Locale.getDefault())
+        }
         val dialog = AlertDialog.Builder(context).setTitle("Nexora · $provider phone assistant")
-            .setView(input).setNegativeButton("Close", null)
+            .setView(commandLayout).setNegativeButton("Close", null)
             .setPositiveButton("Run on phone", null).create()
+        speak.setOnClickListener {
+            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                context.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 73)
+                Toast.makeText(context, "Allow microphone access, then tap Speak command again.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                Toast.makeText(context, "Speech recognition is not available on this device.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createSpeechRecognizer(context).also { engine ->
+                engine.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: android.os.Bundle?) { speak.text = "Listening…" }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() { speak.text = "Processing speech…" }
+                    override fun onError(error: Int) {
+                        speak.text = "Speak command"
+                        Toast.makeText(context, "Speech recognition failed ($error). Try again.", Toast.LENGTH_SHORT).show()
+                    }
+                    override fun onResults(results: android.os.Bundle?) {
+                        speak.text = "Speak command"
+                        results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let(input::setText)
+                    }
+                    override fun onPartialResults(partialResults: android.os.Bundle?) {}
+                    override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+                })
+            }
+            speak.text = "Starting microphone…"
+            recognizer?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
+        }
+        dialog.setOnDismissListener {
+            recognizer?.destroy()
+            speech.shutdown()
+        }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val prompt = input.text.toString().trim()
@@ -163,6 +220,7 @@ internal object ProviderHub {
                         runCatching { runAgent(context.applicationContext, provider, key, prompt) }
                     }
                     progress.dismiss()
+                    result.getOrNull()?.let { speech.speak(it.take(3500), TextToSpeech.QUEUE_FLUSH, null, "nexora-result") }
                     AlertDialog.Builder(context).setTitle("Nexora result")
                         .setMessage(result.getOrElse { "Task failed: ${it.message ?: it.javaClass.simpleName}" })
                         .setPositiveButton("New command") { _, _ -> openAgent(context, provider) }
