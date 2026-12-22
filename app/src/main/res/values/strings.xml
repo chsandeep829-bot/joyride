@@ -1,9 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name" translatable="false">Joyride</string>
+    <string name="app_name" translatable="false">Nexora</string>
     <string name="skydive_access_title">Skydive isn\'t available on your account</string>
     <string name="skydive_access_detail">Skydive is available with ChatGPT Pro in supported regions outside the EU, Switzerland and the UK. <a href="https://openai.com/index/meet-skydive/">Learn&#160;more</a></string>
     <string name="switch_account">Switch account or workspace</string>
-    <string name="controls_name">Joyride Controls</string>
+    <string name="controls_name">Nexora Controls</string>
     <string name="controls_wait">Connecting to Joyride Controls…</string>
     <string name="controls_timeout">Joyride Controls didn’t connect. Tap Start to try again.</string>
     <string name="controls_hint">Tap %1$s.\nBlocked? Return to Joyride.</string>
@@ -11,8 +11,8 @@
     <string name="more_options">More options</string>
     <string name="replay_setup">Replay setup</string>
     <string name="sign_out">Sign out</string>
-    <string name="widget_name">Start Joyride</string>
-    <string name="widget_description">Start a voice session with Joy.</string>
+    <string name="widget_name">Start Nexora</string>
+    <string name="widget_description">Start a voice session with Nexora.</string>
     <string name="add_widget">Add Widget to Home</string>
     <string name="add_tile">Add to Quick Settings</string>
     <string name="tile_active">Active</string>
