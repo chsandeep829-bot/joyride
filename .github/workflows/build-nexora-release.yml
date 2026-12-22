@@ -34,10 +34,8 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android SDK 37
-        run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --channel=3 "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+      - name: Install stable Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Generate temporary signing key
         shell: bash
