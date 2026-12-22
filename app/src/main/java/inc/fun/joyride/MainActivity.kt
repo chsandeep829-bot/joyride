@@ -424,6 +424,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<String>, grants: IntArray) {
         super.onRequestPermissionsResult(code, names, grants)
+        if (code == WAKE_MIC) {
+            val granted = grants.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            val prefs = getSharedPreferences("agentos.wake", MODE_PRIVATE)
+            if (granted && prefs.getBoolean("enabled", false)) {
+                runCatching { startForegroundService(Intent(this, WakeWordService::class.java)) }
+                    .onFailure { Toast.makeText(this, "Could not start wake listening: ${it.message}", Toast.LENGTH_LONG).show() }
+                Toast.makeText(this, "Wake phrase listening started. Say “${prefs.getString("phrase", "Hey Sandeep")}”.", Toast.LENGTH_LONG).show()
+            } else {
+                prefs.edit().putBoolean("enabled", false).apply()
+                Toast.makeText(this, "Microphone permission is needed for “Hey Sandeep” wake listening.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (code != MICROPHONE || !pendingStart) return
         if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) share()
         else {
