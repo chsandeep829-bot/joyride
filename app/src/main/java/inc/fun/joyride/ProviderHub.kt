@@ -248,6 +248,14 @@ internal object ProviderHub {
                 schema("app" to "Installed app name", required = "app")),
             ToolSpec("read_screen", "Read non-sensitive visible text from the currently focused app screen.",
                 schema(required = "")),
+            ToolSpec("ui_tree", "Return a fresh structured tree of visible non-sensitive UI nodes, with node_id, text, desc, class, clickable, editable and bounds.",
+                schema(required = "")),
+            ToolSpec("tap_node", "Tap a visible node from the most recently returned UI tree using its node_id.",
+                schema("node_id" to "Node id from the latest UI tree", required = "node_id")),
+            ToolSpec("tap_xy", "Tap screen coordinates. Do not use for payments, send, delete, purchase or final confirmation.",
+                schema("x" to "Horizontal screen coordinate", "y" to "Vertical screen coordinate", "purpose" to "Intended purpose of the tap", required = "x,y")),
+            ToolSpec("swipe", "Swipe from one screen coordinate to another.",
+                schema("x1" to "Start x", "y1" to "Start y", "x2" to "End x", "y2" to "End y", required = "x1,y1,x2,y2")),
             ToolSpec("tap_text", "Tap a visible control by its text. Never use this for payment, send, delete, purchase, submit or confirm controls without asking the user first.",
                 schema("text" to "Exact or partial visible text to tap", required = "text")),
             ToolSpec("type_text", "Type ordinary text into the currently focused non-password input field.",
@@ -288,7 +296,7 @@ internal object ProviderHub {
                 declarations.put(JSONObject().put("name", spec.name).put("description", spec.description)
                     .put("parameters", geminiSchema(spec.schema)))
             }
-            repeat(8) {
+            repeat(25) {
                 val payload = JSONObject().put("contents", contents)
                     .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", declarations)))
                 val response = request("https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent?key=${android.net.Uri.encode(key)}",
