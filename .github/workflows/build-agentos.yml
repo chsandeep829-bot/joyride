@@ -1,0 +1,61 @@
+name: Build AgentOS Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - agentos/android-agent
+    paths:
+      - 'app/**'
+      - 'kernel/**'
+      - '*.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/build-agentos.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agentos-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: Build signed AgentOS release APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Generate temporary release signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          STORE="$RUNNER_TEMP/agentos-release.jks"
+          PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -v \
+            -keystore "$STORE" -storetype JKS \
+            -storepass "$PASSWORD" -keypass "$PASSWORD" \
+            -alias agentos -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=AgentOS Release, O=AgentOS, L=Hyderabad, ST=Telangana, C=IN"
+          echo "SKYDROID_STORE=$STORE" >> "$GITHUB_ENV"
+          echo "SKYDROID_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+      - name: Build release APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentos-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
