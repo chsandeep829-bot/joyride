@@ -139,9 +139,9 @@ internal object ProviderHub {
             }
     }
 
-    fun openAssistant(context: MainActivity) = openAgent(context, selected(context))
+    fun openAssistant(context: MainActivity, initialPrompt: String? = null) = openAgent(context, selected(context), initialPrompt)
 
-    private fun openAgent(context: MainActivity, provider: String) {
+    private fun openAgent(context: MainActivity, provider: String, initialPrompt: String? = null) {
         val key = readKey(context, provider)
         if (key.isNullOrBlank()) {
             showSettings(context)
@@ -149,6 +149,7 @@ internal object ProviderHub {
         }
         val input = EditText(context).apply {
             hint = "Describe what you want AgentOS to do on your phone"
+            initialPrompt?.let { setText(it) }
             minLines = 2
             maxLines = 5
             setPadding(context.dp(18), context.dp(14), context.dp(18), context.dp(14))
