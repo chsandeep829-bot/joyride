@@ -28,14 +28,14 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Gemini/Groq agent providers sharing one allow-listed Android action executor. */
 internal object ProviderHub {
-    private const val PREFS = "nexora.providers"
-    private const val ALIAS = "nexora.provider.keys"
+    private const val PREFS = "agentos.providers"
+    private const val ALIAS = "agentos.provider.keys"
     private const val GEMINI = "Gemini"
     private const val GROQ = "Groq"
     private val choices = listOf(GEMINI, GROQ)
     private const val GEMINI_MODEL = "gemini-3.8-flash"
     private const val GROQ_MODEL = "qwen/qwen3.8-27b"
-    private const val SYSTEM_PROMPT = "You are Nexora, an Android phone assistant. Carry out the user's requested phone task using only the declared phone tools. Do not claim an action succeeded unless its tool result confirms it. Read the visible screen when needed. Never tap a payment, send, delete, purchase, submit, or confirmation control without asking the user for explicit confirmation first. Do not access passwords or credentials. If a tool says CONFIRMATION_REQUIRED, ask the user to confirm in plain language and wait for a new user instruction."
+    private const val SYSTEM_PROMPT = "You are AgentOS, an Android phone assistant. Carry out the user's requested phone task using only the declared phone tools. Do not claim an action succeeded unless its tool result confirms it. Read the visible screen when needed. Never tap a payment, send, delete, purchase, submit, or confirmation control without asking the user for explicit confirmation first. Do not access passwords or credentials. If a tool says CONFIRMATION_REQUIRED, ask the user to confirm in plain language and wait for a new user instruction."
 
     fun selected(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("selected", GEMINI) ?: GEMINI
@@ -89,7 +89,7 @@ internal object ProviderHub {
             setSingleLine(true)
         }
         val info = TextView(context).apply {
-            text = "Choose Gemini or Groq. API keys are encrypted on this device. The selected provider runs Nexora's phone actions."
+            text = "Choose Gemini or Groq. API keys are encrypted on this device. The selected provider runs AgentOS's phone actions."
             textSize = 13f
             setPadding(0, context.dp(12), 0, context.dp(8))
         }
@@ -107,7 +107,7 @@ internal object ProviderHub {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) = updateKeyField()
         }
         updateKeyField()
-        AlertDialog.Builder(context).setTitle("Nexora AI engine").setView(layout)
+        AlertDialog.Builder(context).setTitle("AgentOS AI engine").setView(layout)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Save provider", null)
             .setPositiveButton("Run command", null)
@@ -148,7 +148,7 @@ internal object ProviderHub {
             return
         }
         val input = EditText(context).apply {
-            hint = "Describe what you want Nexora to do on your phone"
+            hint = "Describe what you want AgentOS to do on your phone"
             minLines = 2
             maxLines = 5
             setPadding(context.dp(18), context.dp(14), context.dp(18), context.dp(14))
@@ -165,7 +165,7 @@ internal object ProviderHub {
         speech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) speech.setLanguage(Locale.getDefault())
         }
-        val dialog = AlertDialog.Builder(context).setTitle("Nexora · $provider phone assistant")
+        val dialog = AlertDialog.Builder(context).setTitle("AgentOS · $provider phone assistant")
             .setView(commandLayout).setNegativeButton("Close", null)
             .setPositiveButton("Run on phone", null).create()
         speak.setOnClickListener {
@@ -209,7 +209,7 @@ internal object ProviderHub {
                 val prompt = input.text.toString().trim()
                 if (prompt.isEmpty()) { input.error = "Describe a phone task"; return@setOnClickListener }
                 dialog.dismiss()
-                val progress = AlertDialog.Builder(context).setTitle("Nexora is working…")
+                val progress = AlertDialog.Builder(context).setTitle("AgentOS is working…")
                     .setMessage("Using $provider to plan and perform permitted phone actions")
                     .setCancelable(false).create()
                 progress.show()
@@ -218,8 +218,8 @@ internal object ProviderHub {
                         runCatching { runAgent(context.applicationContext, provider, key, prompt) }
                     }
                     progress.dismiss()
-                    result.getOrNull()?.let { speech.speak(it.take(3500), TextToSpeech.QUEUE_FLUSH, null, "nexora-result") }
-                    val resultDialog = AlertDialog.Builder(context).setTitle("Nexora result")
+                    result.getOrNull()?.let { speech.speak(it.take(3500), TextToSpeech.QUEUE_FLUSH, null, "agentos-result") }
+                    val resultDialog = AlertDialog.Builder(context).setTitle("AgentOS result")
                         .setMessage(result.getOrElse { "Task failed: ${it.message ?: it.javaClass.simpleName}" })
                         .setPositiveButton("New command") { _, _ -> openAgent(context, provider) }
                         .setNegativeButton("Close", null).create()
