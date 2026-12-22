@@ -48,10 +48,21 @@ jobs:
             -dname "CN=AgentOS Release, O=AgentOS, L=Hyderabad, ST=Telangana, C=IN"
           echo "SKYDROID_STORE=$STORE" >> "$GITHUB_ENV"
           echo "SKYDROID_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
-      - name: Build release APK
+      - name: Build release APK (retry transient Maven rate limits)
+        shell: bash
         run: |
+          set -euo pipefail
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --stacktrace assembleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build attempt $attempt failed; waiting before retry."
+              sleep $((attempt * 45))
+            fi
+          done
+          exit 1
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
