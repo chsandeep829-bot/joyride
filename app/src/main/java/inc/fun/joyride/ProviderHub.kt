@@ -2,6 +2,7 @@ package inc.`fun`.joyride
 
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.util.Base64
 import android.view.ViewGroup
 import android.widget.*
