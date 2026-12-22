@@ -82,15 +82,13 @@ class WakeWordService : Service() {
                 }
                 override fun onResults(results: android.os.Bundle?) {
                     listening = false
-                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull().orEmpty()
-                    if (matchesWakePhrase(text, wakePhrase())) triggerWake()
+                    val alternatives = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                    if (alternatives.any { matchesWakePhrase(it, wakePhrase()) }) triggerWake()
                     else main.postDelayed({ startRecognizer() }, 250)
                 }
                 override fun onPartialResults(partialResults: android.os.Bundle?) {
-                    val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull().orEmpty()
-                    if (matchesWakePhrase(text, wakePhrase())) triggerWake()
+                    val alternatives = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                    if (alternatives.any { matchesWakePhrase(it, wakePhrase()) }) triggerWake()
                 }
                 override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
             })
