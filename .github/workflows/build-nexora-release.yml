@@ -1,0 +1,71 @@
+name: Build Nexora Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - nexora/multi-provider-assistant
+    paths:
+      - 'app/**'
+      - '*.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/build-nexora-release.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build signed release APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 37
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+
+      - name: Generate temporary signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          STORE="$RUNNER_TEMP/nexora-release.jks"
+          PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -v \
+            -keystore "$STORE" \
+            -storetype JKS \
+            -storepass "$PASSWORD" \
+            -keypass "$PASSWORD" \
+            -alias skydroid \
+            -keyalg RSA -keysize 4096 -validity 10000 \
+            -dname "CN=Nexora Release, OU=Android, O=Nexora, L=Hyderabad, ST=Telangana, C=IN"
+          {
+            echo "SKYDROID_STORE=$STORE"
+            echo "SKYDROID_PASSWORD=$PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Build signed release APK
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexora-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
