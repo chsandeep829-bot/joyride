@@ -234,14 +234,29 @@ internal object ProviderHub {
     private data class ToolSpec(val name: String, val description: String, val schema: JSONObject)
 
     private fun toolSpecs(): List<ToolSpec> {
-        fun schema(vararg fields: Pair<String, String>, required: String) = JSONObject()
-            .put("type", "object")
-            .put("properties", JSONObject().also { props ->
+        fun schema(vararg fields: Pair<String, String>, required: String): JSONObject {
+            val value = JSONObject().put("type", "object").put("properties", JSONObject().also { props ->
                 fields.forEach { (name, description) ->
                     props.put(name, JSONObject().put("type", "string").put("description", description))
                 }
             })
-            .put("required", if (required.isBlank()) JSONArray() else JSONArray(required.split(",")))
+            if (required.isNotBlank()) value.put("required", JSONArray(required.split(",")))
+            return value
+        }
+        fun geminiSchema(source: JSONObject): JSONObject {
+            val result = JSONObject()
+            val keys = source.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                val value = source.get(name)
+                result.put(name, when (value) {
+                    is JSONObject -> geminiSchema(value)
+                    is String -> if (name == "type") value.uppercase() else value
+                    else -> value
+                })
+            }
+            return result
+        }
         return listOf(
             ToolSpec("open_app", "Open an installed Android app by its visible name.",
                 schema("app" to "Installed app name", required = "app")),
@@ -270,7 +285,7 @@ internal object ProviderHub {
             val declarations = JSONArray()
             specs.forEach { spec ->
                 declarations.put(JSONObject().put("name", spec.name).put("description", spec.description)
-                    .put("parameters", spec.schema))
+                    .put("parameters", geminiSchema(spec.schema)))
             }
             repeat(8) {
                 val payload = JSONObject().put("contents", contents)
