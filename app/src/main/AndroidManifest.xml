@@ -37,6 +37,8 @@
             </intent-filter>
         </service>
         <service android:name=".AgentOverlayService" android:exported="false"/>
+        <service android:name=".WakeWordService" android:exported="false"
+            android:foregroundServiceType="microphone"/>
         <service android:name=".skydive.SkydiveForeground" android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone"/>
         <service android:name=".skydive.SkydiveWindows" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
